@@ -2,16 +2,17 @@
 
 OpenBooks is a local-first Windows accounting and job tracking app for a fabrication and woodworking business. It runs entirely on your machine using Flask and SQLite.
 
-There is also a native C++ version in [`native_cpp`](./native_cpp) for a compiled local workflow.
-
 ## Features
 
-- Dashboard with AR, AP, invoice, bill, and active job totals
-- Customer management
-- Job tracking with due dates, status, estimates, and actual costs
-- Invoicing with line items
-- Vendor bills for accounts payable
-- Payment tracking for money received and money paid
+- Dashboard with money owed to you (AR), money you owe (AP), revenue and active jobs
+- Customers with billing addresses and a page per customer
+- Jobs with estimates, linked bills and expenses, and cost and profit per job
+- Quotes and invoices with line items and sales tax; convert a quote to an invoice
+- Status that follows payments and due dates (Paid, Partially Paid, Overdue)
+- Bills, payments and direct income and expenses, all editable
+- Tickets for service work
+- Reports by date range, receivables aging, tax report (cash or accrual), CSV export
+- Daily automatic backups, plus Back up now and a full .zip download
 
 ## Quick start
 
@@ -39,16 +40,14 @@ OpenBooks can be installed like any Windows program. It opens in its own window 
 ## Sign-in and password reset
 
 - The first time OpenBooks opens with no accounts, it asks you to create the admin account.
-- Forgot a username or password? On the computer hosting OpenBooks, run `reset_password.bat` in this folder. It lists the accounts, lets you pick one and set a new password (at least 10 characters), and re-enables the account.
+- Forgot a username or password? In the installed app, close OpenBooks and open **OpenBooks Password Reset** from the Start menu. When running from this folder, run `reset_password.bat` instead. It lists the accounts, lets you pick one and set a new password (at least 10 characters), and re-enables the account.
 - Before changing anything it saves a copy of the database as `openbooks.before-password-reset-<date-time>.db`.
 
 ## Data
 
-- The SQLite database is created automatically as `openbooks.db`.
-- This is an MVP foundation, so it is intended to be extended with estimates, inventory, reports, tax handling, and double-entry bookkeeping later.
+- The SQLite database is created automatically as `openbooks.db`: in this folder when run with `start_openbooks.bat`, or in `%LOCALAPPDATA%\OpenBooks` for the installed app. These are separate copies.
+- Backups are kept in a `backups` folder next to the database (Settings > Backups).
 
-## Native C++ Version
+## Archive
 
-- Source: `native_cpp`
-- Storage: local CSV files in `native_cpp\data`
-- Build helper: `native_cpp\build_native.bat`
+Old material, such as the unfinished C++ version, is in [`archive`](./archive). It is not used by the app.
