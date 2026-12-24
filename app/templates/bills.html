@@ -21,12 +21,18 @@
             <label>Amount
                 <span class="money-field"><span>$</span><input name="amount" type="number" step="0.01" required></span>
             </label>
+            <label>Bill date<input name="bill_date" type="date"></label>
             <label>Due date<input name="due_date" type="date" required></label>
             <label>Status
                 <select name="status">
-                    <option>Open</option>
-                    <option>Partially Paid</option>
-                    <option>Paid</option>
+                    {% for status in bill_status_choices %}<option>{{ status }}</option>{% endfor %}
+                </select>
+            </label>
+            <p class="helper">Leave bill date blank to use the due date. Paid, Partially Paid and Overdue follow recorded payments; choose Paid only for a bill settled outside OpenBooks.</p>
+            <label>Job
+                <select name="job_id">
+                    <option value="">No linked job</option>
+                    {% for job in jobs %}<option value="{{ job.id }}">{{ job.name }}</option>{% endfor %}
                 </select>
             </label>
             <label>Notes<textarea name="notes" rows="4"></textarea></label>
@@ -37,11 +43,11 @@
     <article class="panel">
         <h3>Bill register</h3>
         <table>
-            <tr><th>Vendor</th><th>Tax category</th><th>Amount</th><th>Open</th><th>Due</th><th>Status</th></tr>
+            <tr><th>Vendor</th><th>Tax category</th><th>Amount</th><th>Open</th><th>Bill date</th><th>Due</th><th>Status</th></tr>
             {% for bill in bills %}
-                <tr><td>{{ bill.vendor_name }}</td><td>{{ tax_category_labels.get(bill.tax_category or "uncategorized", "Uncategorized") }}</td><td>{{ bill.amount|currency }}</td><td>{{ (bill.amount - bill_paid(bill))|currency }}</td><td>{{ bill.due_date }}</td><td>{{ bill.status }}</td></tr>
+                <tr><td><a class="table-link" href="{{ url_for('edit_bill', bill_id=bill.id) }}">{{ bill.vendor_name }}</a></td><td>{{ tax_category_labels.get(bill.tax_category or "uncategorized", "Uncategorized") }}</td><td>{{ bill.amount|currency }}</td><td>{{ bill_balance(bill)|currency }}</td><td>{{ bill.bill_date or bill.due_date }}</td><td>{{ bill.due_date }}</td>{% set shown = bill_status(bill) %}<td><span class="status-pill status-{{ shown|lower|replace(' ', '-') }}">{{ shown }}</span></td></tr>
             {% else %}
-                <tr><td colspan="6">No bills yet.</td></tr>
+                <tr><td colspan="7">No bills yet.</td></tr>
             {% endfor %}
         </table>
     </article>

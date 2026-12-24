@@ -4,6 +4,7 @@
     <div>
         <p class="eyebrow">Year-end tax prep</p>
         <h2>{{ year }} Tax report</h2>
+        <p class="muted">{{ basis_label }}</p>
         {% if company.ein %}<p class="muted">EIN: {{ company.ein }}</p>{% endif %}
     </div>
     <div class="page-actions">
@@ -13,9 +14,14 @@
                     <option value="{{ option_year }}" {% if option_year == year %}selected{% endif %}>{{ option_year }}</option>
                 {% endfor %}
             </select>
+            <select name="basis" aria-label="Reporting basis">
+                {% for value, label in basis_options %}
+                    <option value="{{ value }}" {% if value == basis %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
             <button class="small-button" type="submit">View</button>
         </form>
-        <a class="text-link" href="{{ url_for('print_tax_report', year=year) }}" target="_blank">Print tax report</a>
+        <a class="text-link" href="{{ url_for('print_tax_report', year=year, basis=basis) }}" target="_blank">Print tax report</a>
     </div>
 </section>
 
@@ -29,13 +35,24 @@
 </section>
 
 <section class="panel report-section">
+    <p class="helper">{% if basis == "cash" %}Cash basis counts customer payments received and bill payments made in {{ year }}.{% else %}Accrual basis counts invoices by issue date and bills by bill date in {{ year }}.{% endif %} Draft and void invoices and void bills are never counted.</p>
+    {% if paid_without_payment %}
+        <p class="helper"><strong>Not counted:</strong> these are marked Paid but have no recorded payment for the full amount, so cash basis can't tell which year the money came in. Record the payment to include them.</p>
+        <table>
+            <tr><th>Type</th><th>Number</th><th>Name</th><th>Not recorded</th></tr>
+            {% for item in paid_without_payment %}
+                <tr><td>{{ item.kind }}</td><td>{% if item.kind == "Invoice" %}<a class="table-link" href="{{ url_for('edit_invoice', invoice_id=item.id) }}">{{ item.label }}</a>{% else %}{{ item.label }}{% endif %}</td><td>{{ item.name }}</td><td>{{ item.amount|currency }}</td></tr>
+            {% endfor %}
+        </table>
+    {% endif %}
     <h3>Income summary</h3>
     <table>
         <tr><th>Income source</th><th>Amount</th></tr>
-        <tr><td>Invoice income</td><td>{{ invoice_income|currency }}</td></tr>
+        <tr><td>{{ "Customer payments received" if basis == "cash" else "Invoice income" }}</td><td>{{ invoice_income|currency }}</td></tr>
         <tr><td>Direct income</td><td>{{ direct_income|currency }}</td></tr>
         <tr><td><strong>Total income</strong></td><td><strong>{{ total_income|currency }}</strong></td></tr>
     </table>
+    {% if sales_tax_collected %}<p class="helper">Sales tax collected: {{ sales_tax_collected|currency }}. It is not counted as income above.</p>{% endif %}
 </section>
 
 <section class="split wide">

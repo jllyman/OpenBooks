@@ -7,7 +7,7 @@
             <img class="print-logo" src="{{ url_for('static', filename=company.logo_filename) }}" alt="{{ company.company_name }} logo">
         {% endif %}
         <h1>{{ company.company_name }}</h1>
-        <p>Financial reports</p>
+        <p>Financial reports &middot; {{ period_label }}{% if period_start or period_end %}: {{ period_start or '...' }} to {{ period_end or 'today' }}{% endif %}</p>
         {% if company.ein %}<p>EIN: {{ company.ein }}</p>{% endif %}
     </div>
     <div class="print-meta">

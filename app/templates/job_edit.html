@@ -36,7 +36,7 @@
             <label>Estimated amount
                 <span class="money-field"><span>$</span><input name="estimated_amount" type="number" step="0.01" value="{{ job.estimated_amount }}"></span>
             </label>
-            <label>Actual cost
+            <label>Other costs (not entered as bills or expenses)
                 <span class="money-field"><span>$</span><input name="actual_cost" type="number" step="0.01" value="{{ job.actual_cost }}"></span>
             </label>
             <label>Contractors
@@ -75,9 +75,35 @@
 
             <button type="submit">Save job</button>
         </form>
+        <form class="danger-zone" method="post" action="{{ url_for('delete_job', job_id=job.id) }}"
+              onsubmit="return confirm('Delete job {{ job.name|e }}? This cannot be undone.');">
+            <button type="submit" class="small-button danger">Delete job</button>
+            <span class="helper">Only possible when nothing is linked to the job. Otherwise set it to Cancelled.</span>
+        </form>
     </article>
 
     <article class="panel">
+        {% set costs = job_costs(job) %}
+        <h3>Job money</h3>
+        <table>
+            <tr><th>Estimate</th><td>{{ costs.estimate|currency }}</td></tr>
+            <tr><th>Invoiced (before tax)</th><td>{{ costs.invoiced|currency }}</td></tr>
+            <tr><th>Received</th><td>{{ costs.received|currency }}</td></tr>
+            <tr><th>Bills</th><td>{{ costs.bill_cost|currency }}</td></tr>
+            <tr><th>Expenses</th><td>{{ costs.expense_cost|currency }}</td></tr>
+            <tr><th>Other costs</th><td>{{ costs.other_cost|currency }}</td></tr>
+            <tr><th>Total cost</th><td><strong>{{ costs.total_cost|currency }}</strong></td></tr>
+            <tr><th>Profit so far</th><td><strong>{{ costs.profit|currency }}</strong></td></tr>
+        </table>
+        <p class="helper">Link bills and expenses to this job when you enter them to fill this in.</p>
+        {% if job.bills or job.cash_transactions %}
+            <table>
+                <tr><th>Date</th><th>Cost</th><th>Amount</th></tr>
+                {% for bill in job.bills %}<tr><td>{{ bill.bill_date or bill.due_date }}</td><td><a class="table-link" href="{{ url_for('edit_bill', bill_id=bill.id) }}">Bill: {{ bill.vendor_name }}</a></td><td>{{ bill.amount|currency }}</td></tr>{% endfor %}
+                {% for t in job.cash_transactions if t.transaction_type == "Expense" %}<tr><td>{{ t.transaction_date }}</td><td><a class="table-link" href="{{ url_for('edit_cash_transaction', transaction_id=t.id) }}">Expense: {{ t.contact_name or t.category or "-" }}</a></td><td>{{ t.amount|currency }}</td></tr>{% endfor %}
+            </table>
+        {% endif %}
+
         <h3>Files</h3>
         <section class="job-side-section">
             <h4>Contractors</h4>

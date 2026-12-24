@@ -814,6 +814,19 @@ legend {
     background: #fff2dd;
     border-color: #f0c997;
 }
+.status-overdue {
+    background: #fff2dd;
+    border-color: #f0c997;
+    color: #8a4b0a;
+}
+.status-paid {
+    background: #e7f6ec;
+    border-color: #a9dcb9;
+}
+.status-draft, .status-void {
+    background: transparent;
+    color: var(--muted);
+}
 .ticket-summary {
     display: grid;
     gap: 0.55rem;
@@ -944,4 +957,40 @@ legend {
         break-inside: avoid;
         page-break-inside: avoid;
     }
+}
+
+/* Record management */
+.danger-zone {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 1.2rem;
+    padding-top: 0.9rem;
+    border-top: 1px dashed var(--line);
+}
+.small-button.danger, button.danger {
+    background: transparent;
+    color: #b42318;
+    border: 1px solid #f1b4ad;
+}
+.small-button.danger:hover, button.danger:hover {
+    background: #fdecea;
+}
+.inline-payment {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.5rem;
+    align-items: end;
+    margin-bottom: 1rem;
+}
+.export-list {
+    margin: 0;
+    padding-left: 1.1rem;
+    line-height: 1.9;
+}
+.page-actions form {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
 }

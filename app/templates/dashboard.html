@@ -66,7 +66,7 @@
         <table>
             <tr><th>No.</th><th>Customer</th><th>Open</th></tr>
             {% for invoice in recent_invoices %}
-                <tr><td><a class="table-link" href="{{ url_for('edit_invoice', invoice_id=invoice.id) }}">{{ invoice.invoice_number }}</a></td><td>{{ invoice.customer.name }}</td><td>{{ (invoice_total(invoice) - invoice_paid(invoice))|currency }}</td></tr>
+                <tr><td><a class="table-link" href="{{ url_for('edit_invoice', invoice_id=invoice.id) }}">{{ invoice.invoice_number }}</a></td><td>{{ invoice.customer.name }}</td><td>{{ invoice_balance(invoice)|currency }}</td></tr>
             {% else %}
                 <tr><td colspan="3">No invoices yet.</td></tr>
             {% endfor %}
@@ -78,7 +78,7 @@
         <table>
             <tr><th>Vendor</th><th>Due</th><th>Open</th></tr>
             {% for bill in recent_bills %}
-                <tr><td>{{ bill.vendor_name }}</td><td>{{ bill.due_date }}</td><td>{{ (bill.amount - bill_paid(bill))|currency }}</td></tr>
+                <tr><td>{{ bill.vendor_name }}</td><td>{{ bill.due_date }}</td><td>{{ bill_balance(bill)|currency }}</td></tr>
             {% else %}
                 <tr><td colspan="3">No bills yet.</td></tr>
             {% endfor %}

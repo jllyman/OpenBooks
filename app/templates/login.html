@@ -7,4 +7,9 @@
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
     <button type="submit">Sign in</button>
 </form>
+{% if installed_app %}
+<p>Forgot your username or password? Close OpenBooks, then open <strong>OpenBooks Password Reset</strong> from the Start menu. It lists your accounts and lets you set a new password.</p>
+{% else %}
+<p>Forgot your username or password? On the computer hosting OpenBooks, open the OpenBooks folder and run <strong>reset_password.bat</strong>. It lists your accounts and lets you set a new password.</p>
+{% endif %}
 {% endblock %}

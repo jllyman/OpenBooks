@@ -24,6 +24,8 @@
     <div>
         <p class="eyebrow">Prepared for</p>
         <h3>{{ quote.customer.name }}</h3>
+        {% if quote.customer.address_line_1 %}<p>{{ quote.customer.address_line_1 }}{% if quote.customer.address_line_2 %}<br>{{ quote.customer.address_line_2 }}{% endif %}</p>{% endif %}
+        {% if quote.customer.city or quote.customer.state or quote.customer.postal_code %}<p>{{ quote.customer.city or "" }}{% if quote.customer.state %}, {{ quote.customer.state }}{% endif %} {{ quote.customer.postal_code or "" }}</p>{% endif %}
         <p>{{ quote.customer.email or "" }}</p>
         <p>{{ quote.customer.phone or "" }}</p>
     </div>
@@ -44,6 +46,8 @@
             <td>{{ (item.quantity * item.unit_price)|currency }}</td>
         </tr>
     {% endfor %}
+    <tr><td colspan="3">Subtotal</td><td>{{ line_subtotal(quote)|currency }}</td></tr>
+    {% if sales_tax(quote) %}<tr><td colspan="3">Sales tax ({{ quote.tax_rate }}%)</td><td>{{ sales_tax(quote)|currency }}</td></tr>{% endif %}
     <tr><td colspan="3"><strong>Quote total</strong></td><td><strong>{{ quote_total(quote)|currency }}</strong></td></tr>
 </table>
 

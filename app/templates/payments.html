@@ -46,8 +46,8 @@
             <tr><th>Date</th><th>Type</th><th>Reference</th><th>Amount</th><th>Method</th></tr>
             {% for payment in payments %}
                 <tr>
-                    <td>{{ payment.payment_date }}</td>
-                    <td>{{ payment.payment_type }}</td>
+                    <td><a class="table-link" href="{{ url_for('edit_payment', payment_id=payment.id) }}">{{ payment.payment_date }}</a></td>
+                    <td>{{ "Received" if payment.payment_type == "AR" else "Paid out" }}</td>
                     <td>{% if payment.invoice %}{{ payment.invoice.invoice_number }}{% elif payment.bill %}{{ payment.bill.vendor_name }}{% else %}Unlinked{% endif %}</td>
                     <td>{{ payment.amount|currency }}</td>
                     <td>{{ payment.method or "-" }}</td>

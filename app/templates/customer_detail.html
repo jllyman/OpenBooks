@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+    <div><p class="eyebrow">Customer</p><h2>{{ customer.name }}</h2></div>
+    <div class="page-actions">
+        <a class="text-link" href="{{ url_for('customers') }}">Back to customers</a>
+    </div>
+</section>
+
+<section class="card-grid">
+    <article class="stat-card"><p>Billed</p><strong>{{ summary.billed|currency }}</strong></article>
+    <article class="stat-card"><p>Paid</p><strong>{{ summary.paid|currency }}</strong></article>
+    <article class="stat-card"><p>Balance owed</p><strong>{{ summary.balance|currency }}</strong></article>
+    <article class="stat-card"><p>Jobs</p><strong>{{ jobs|length }}</strong></article>
+</section>
+
+<section class="split wide">
+    <article class="panel form-panel">
+        <h3>Contact and billing address</h3>
+        <form method="post" action="{{ url_for('update_customer', customer_id=customer.id) }}">
+            <input type="hidden" name="next" value="detail">
+            <label>Name<input name="name" value="{{ customer.name }}" required></label>
+            <label>Email<input name="email" type="email" value="{{ customer.email or '' }}"></label>
+            <label>Phone<input name="phone" value="{{ customer.phone or '' }}"></label>
+            <label>Address<input name="address_line_1" value="{{ customer.address_line_1 or '' }}"></label>
+            <label>Address line 2<input name="address_line_2" value="{{ customer.address_line_2 or '' }}"></label>
+            <label>City<input name="city" value="{{ customer.city or '' }}"></label>
+            <label>State<input name="state" value="{{ customer.state or '' }}"></label>
+            <label>ZIP<input name="postal_code" value="{{ customer.postal_code or '' }}"></label>
+            <label>Notes<textarea name="notes" rows="3">{{ customer.notes or '' }}</textarea></label>
+            <button type="submit">Save customer</button>
+        </form>
+        <form class="danger-zone" method="post" action="{{ url_for('delete_customer', customer_id=customer.id) }}"
+              onsubmit="return confirm('Delete {{ customer.name|e }}? This cannot be undone.');">
+            <button type="submit" class="small-button danger">Delete customer</button>
+            <span class="helper">Only possible when the customer has no jobs, quotes, invoices or tickets.</span>
+        </form>
+    </article>
+
+    <article class="panel">
+        <h3>Invoices</h3>
+        <table>
+            <tr><th>No.</th><th>Issued</th><th>Total</th><th>Balance</th><th>Status</th></tr>
+            {% for invoice in invoices %}
+                {% set shown = invoice_status(invoice) %}
+                <tr>
+                    <td><a class="table-link" href="{{ url_for('edit_invoice', invoice_id=invoice.id) }}">{{ invoice.invoice_number }}</a></td>
+                    <td>{{ invoice.issue_date }}</td>
+                    <td>{{ invoice_total(invoice)|currency }}</td>
+                    <td>{{ invoice_balance(invoice)|currency }}</td>
+                    <td><span class="status-pill status-{{ shown|lower|replace(' ', '-') }}">{{ shown }}</span></td>
+                </tr>
+            {% else %}
+                <tr><td colspan="5">No invoices yet.</td></tr>
+            {% endfor %}
+        </table>
+
+        <h3>Payments received</h3>
+        <table>
+            <tr><th>Date</th><th>Invoice</th><th>Amount</th><th>Method</th></tr>
+            {% for payment in payments %}
+                <tr>
+                    <td><a class="table-link" href="{{ url_for('edit_payment', payment_id=payment.id) }}">{{ payment.payment_date }}</a></td>
+                    <td>{{ payment.invoice.invoice_number }}</td>
+                    <td>{{ payment.amount|currency }}</td>
+                    <td>{{ payment.method or "-" }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="4">No payments yet.</td></tr>
+            {% endfor %}
+        </table>
+
+        <h3>Quotes</h3>
+        <table>
+            <tr><th>No.</th><th>Issued</th><th>Total</th><th>Status</th></tr>
+            {% for quote in quotes %}
+                <tr>
+                    <td><a class="table-link" href="{{ url_for('edit_quote', quote_id=quote.id) }}">{{ quote.quote_number }}</a></td>
+                    <td>{{ quote.issue_date }}</td>
+                    <td>{{ (line_subtotal(quote) + sales_tax(quote))|currency }}</td>
+                    <td>{{ quote.status }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="4">No quotes yet.</td></tr>
+            {% endfor %}
+        </table>
+
+        <h3>Jobs</h3>
+        <table>
+            <tr><th>Job</th><th>Status</th><th>Due</th></tr>
+            {% for job in jobs %}
+                <tr>
+                    <td><a class="table-link" href="{{ url_for('edit_job', job_id=job.id) }}">{{ job.name }}</a></td>
+                    <td>{{ job.status }}</td>
+                    <td>{{ job.due_date or "-" }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="3">No jobs yet.</td></tr>
+            {% endfor %}
+        </table>
+
+        {% if tickets %}
+            <h3>Tickets</h3>
+            <table>
+                <tr><th>No.</th><th>Subject</th><th>Status</th></tr>
+                {% for ticket in tickets %}
+                    <tr>
+                        <td><a class="table-link" href="{{ url_for('edit_ticket', ticket_id=ticket.id) }}">{{ ticket.ticket_number }}</a></td>
+                        <td>{{ ticket.subject }}</td>
+                        <td>{{ ticket.status }}</td>
+                    </tr>
+                {% endfor %}
+            </table>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

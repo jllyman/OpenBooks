@@ -5,10 +5,19 @@
         <p class="eyebrow">Financial view</p>
         <h2>Reports</h2>
         {% if company.ein %}<p class="muted">EIN: {{ company.ein }}</p>{% endif %}
+        <p class="muted">{{ period_label }}{% if period_start or period_end %}: {{ period_start or '...' }} to {{ period_end or 'today' }}{% endif %}. Custom dates apply when Custom dates is chosen. Open AR and AP are as of today.</p>
     </div>
     <div class="page-actions">
+        <form class="year-picker" method="get" action="{{ url_for('reports') }}">
+            <select name="range" aria-label="Report period">
+                {% for value, label in report_ranges %}<option value="{{ value }}" {% if value == range_key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <input name="start" type="date" value="{{ period_start or '' }}" aria-label="From">
+            <input name="end" type="date" value="{{ period_end or '' }}" aria-label="To">
+            <button class="small-button" type="submit">View</button>
+        </form>
         <a class="text-link" href="{{ url_for('tax_report') }}">Tax report</a>
-        <a class="text-link" href="{{ url_for('print_reports') }}" target="_blank">Print reports</a>
+        <a class="text-link" href="{{ url_for('print_reports', range=range_key, start=period_start or '', end=period_end or '') }}" target="_blank">Print reports</a>
     </div>
 </section>
 
@@ -26,7 +35,7 @@
         <h3>Profit and loss</h3>
         <table>
             <tr><th>Line</th><th>Amount</th></tr>
-            <tr><td>Invoice revenue</td><td>{{ report.invoice_revenue|currency }}</td></tr>
+            <tr><td>Invoice revenue (before sales tax)</td><td>{{ report.invoice_revenue|currency }}</td></tr>
             <tr><td>Direct income</td><td>{{ report.direct_income|currency }}</td></tr>
             <tr><td><strong>Total revenue</strong></td><td><strong>{{ report.revenue|currency }}</strong></td></tr>
             <tr><td>Bill expenses</td><td>{{ report.bill_expenses|currency }}</td></tr>
@@ -68,6 +77,35 @@
                 <tr><td colspan="3">No bills yet.</td></tr>
             {% endfor %}
         </table>
+    </article>
+</section>
+
+<section class="split wide">
+    <article class="panel">
+        <h3>Receivables aging</h3>
+        <table>
+            <tr>{% for bucket in aging.buckets %}<th>{{ bucket }}</th>{% endfor %}</tr>
+            <tr>{% for bucket in aging.buckets %}<td>{{ aging.totals[bucket]|currency }}</td>{% endfor %}</tr>
+        </table>
+        <table>
+            <tr><th>Invoice</th><th>Customer</th><th>Due</th><th>Days late</th><th>Open</th></tr>
+            {% for row in aging.rows %}
+                <tr><td><a class="table-link" href="{{ url_for('edit_invoice', invoice_id=row.invoice.id) }}">{{ row.invoice.invoice_number }}</a></td><td>{{ row.invoice.customer.name }}</td><td>{{ row.invoice.due_date }}</td><td>{{ row.days or "-" }}</td><td>{{ row.balance|currency }}</td></tr>
+            {% else %}
+                <tr><td colspan="5">Nothing is owed.</td></tr>
+            {% endfor %}
+        </table>
+    </article>
+    <article class="panel">
+        <h3>Export to spreadsheet (CSV)</h3>
+        <p class="helper">For your accountant or Excel. Each file has every record, not just this period.</p>
+        <ul class="export-list">
+            <li><a class="text-link" href="{{ url_for('export_csv', kind='invoices') }}">Invoices</a></li>
+            <li><a class="text-link" href="{{ url_for('export_csv', kind='payments') }}">Payments</a></li>
+            <li><a class="text-link" href="{{ url_for('export_csv', kind='bills') }}">Bills</a></li>
+            <li><a class="text-link" href="{{ url_for('export_csv', kind='transactions') }}">Income and expenses</a></li>
+            <li><a class="text-link" href="{{ url_for('export_csv', kind='customers') }}">Customers</a></li>
+        </ul>
     </article>
 </section>
 

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+    <div><p class="eyebrow">Business setup</p><h2>Backups</h2></div>
+    <div class="page-actions">
+        <a class="text-link" href="{{ url_for('settings') }}">Back to settings</a>
+    </div>
+</section>
+
+<section class="split">
+    <article class="panel form-panel">
+        <h3>Back up your company file</h3>
+        <p>OpenBooks saves a copy of your database automatically once a day, when it starts, and keeps the newest {{ kept }}.</p>
+        <form method="post" action="{{ url_for('create_backup') }}">
+            <button type="submit">Back up now</button>
+        </form>
+        <p><a class="text-link" href="{{ url_for('download_full_backup') }}">Download full backup (.zip)</a></p>
+        <p class="helper">The full backup includes your database and every uploaded file: logo, drawings, models and work images. Keep a copy somewhere other than this PC, like a USB drive or cloud folder.</p>
+        <p class="helper">Backups are stored in:<br><code>{{ folder }}</code></p>
+        <p class="helper">To restore one: close OpenBooks, copy the backup over <code>openbooks.db</code> in the data folder (rename it to openbooks.db), then open OpenBooks again.</p>
+    </article>
+
+    <article class="panel">
+        <h3>Saved backups</h3>
+        <table>
+            <tr><th>File</th><th>Type</th><th>Saved</th><th>Size</th></tr>
+            {% for backup in backups %}
+                <tr>
+                    <td><a class="table-link" href="{{ url_for('download_backup', name=backup.name) }}">{{ backup.name }}</a></td>
+                    <td>{{ backup.kind }}</td>
+                    <td>{{ backup.when.strftime("%Y-%m-%d %H:%M") }}</td>
+                    <td>{{ backup.size_kb }} KB</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="4">No backups yet. One is made automatically the next time OpenBooks starts.</td></tr>
+            {% endfor %}
+        </table>
+    </article>
+</section>
+{% endblock %}

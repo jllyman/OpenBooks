@@ -43,11 +43,13 @@
             <label>Due date<input name="due_date" type="date" value="{{ invoice.due_date }}" required></label>
             <label>Status
                 <select name="status">
-                    {% for status in ["Draft", "Sent", "Partially Paid", "Paid", "Overdue"] %}
+                    {% for status in invoice_status_choices %}
                         <option {% if invoice.status == status %}selected{% endif %}>{{ status }}</option>
                     {% endfor %}
                 </select>
             </label>
+            <p class="helper">Paid, Partially Paid and Overdue are worked out from recorded payments and the due date. Choose Paid only for an invoice settled outside OpenBooks.</p>
+            <label>Sales tax rate<span class="money-field"><input name="tax_rate" type="number" step="0.001" min="0" max="100" value="{{ invoice.tax_rate or 0 }}"><span>%</span></span></label>
             <div class="line-items">
                 <h4>Line items</h4>
                 {% for item in invoice.line_items %}
@@ -69,18 +71,51 @@
             <label>Add work images<input name="work_images" type="file" accept="image/*" multiple></label>
             <button type="submit">Save invoice changes</button>
         </form>
+        <form class="danger-zone" method="post" action="{{ url_for('delete_invoice', invoice_id=invoice.id) }}"
+              onsubmit="return confirm('Delete invoice {{ invoice.invoice_number }}? This cannot be undone.');">
+            <button type="submit" class="small-button danger">Delete invoice</button>
+            <span class="helper">Only draft invoices with no payments can be deleted. Otherwise set the status to Void.</span>
+        </form>
     </article>
 
     <article class="panel">
         <h3>Invoice summary</h3>
         <table>
+            <tr><th>Subtotal</th><td>{{ line_subtotal(invoice)|currency }}</td></tr>
+            <tr><th>Sales tax ({{ invoice.tax_rate or 0 }}%)</th><td>{{ sales_tax(invoice)|currency }}</td></tr>
             <tr><th>Total</th><td>{{ invoice_total(invoice)|currency }}</td></tr>
             <tr><th>Paid</th><td>{{ invoice_paid(invoice)|currency }}</td></tr>
-            <tr><th>Open</th><td>{{ (invoice_total(invoice) - invoice_paid(invoice))|currency }}</td></tr>
-            <tr><th>Status</th><td>{{ invoice.status }}</td></tr>
-            <tr><th>Customer</th><td>{{ invoice.customer.name }}</td></tr>
+            <tr><th>Open</th><td>{{ invoice_balance(invoice)|currency }}</td></tr>
+            {% set shown = invoice_status(invoice) %}<tr><th>Status</th><td><span class="status-pill status-{{ shown|lower|replace(' ', '-') }}">{{ shown }}</span></td></tr>
+            <tr><th>Customer</th><td><a class="table-link" href="{{ url_for('customer_detail', customer_id=invoice.customer_id) }}">{{ invoice.customer.name }}</a></td></tr>
             <tr><th>Department</th><td>{{ invoice.department.name if invoice.department else "-" }}</td></tr>
             <tr><th>Job</th><td>{{ invoice.job.name if invoice.job else "-" }}</td></tr>
+        </table>
+        {% if invoice.status == "Paid" and invoice_paid(invoice) < invoice_total(invoice) %}
+            <p class="helper">Marked Paid without a recorded payment for the full amount. Record the payment on the Payments page so cash-basis reports count it in the right year.</p>
+        {% endif %}
+
+        {% if invoice_balance(invoice) > 0 %}
+            <h3>Record a payment</h3>
+            <form method="post" action="{{ url_for('create_payment') }}" class="inline-payment">
+                <input type="hidden" name="payment_type" value="AR">
+                <input type="hidden" name="invoice_id" value="{{ invoice.id }}">
+                <input type="hidden" name="next" value="{{ url_for('edit_invoice', invoice_id=invoice.id) }}">
+                <label>Date<input name="payment_date" type="date" value="{{ today }}" required></label>
+                <label>Amount<span class="money-field"><span>$</span><input name="amount" type="number" step="0.01" value="{{ invoice_balance(invoice) }}" required></span></label>
+                <label>Method<input name="method" placeholder="Check, cash, card, ACH..."></label>
+                <button type="submit">Save payment</button>
+            </form>
+        {% endif %}
+
+        <h3>Payments</h3>
+        <table>
+            <tr><th>Date</th><th>Amount</th><th>Method</th></tr>
+            {% for payment in invoice.payments %}
+                <tr><td><a class="table-link" href="{{ url_for('edit_payment', payment_id=payment.id) }}">{{ payment.payment_date }}</a></td><td>{{ payment.amount|currency }}</td><td>{{ payment.method or "-" }}</td></tr>
+            {% else %}
+                <tr><td colspan="3">No payments yet.</td></tr>
+            {% endfor %}
         </table>
 
         <h3>Work images</h3>

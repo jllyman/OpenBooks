@@ -42,6 +42,12 @@
                     {% endfor %}
                 </select>
             </label>
+            <label>Job
+                <select name="job_id">
+                    <option value="">No linked job</option>
+                    {% for job in jobs %}<option value="{{ job.id }}">{{ job.name }}</option>{% endfor %}
+                </select>
+            </label>
             <label>Reference<input name="reference" placeholder="Receipt, check, order number..."></label>
             <label>Notes<textarea name="notes" rows="4"></textarea></label>
             <button type="submit">Save transaction</button>
@@ -54,7 +60,7 @@
             <tr><th>Date</th><th>Type</th><th>Contact</th><th>Category</th><th>Tax</th><th>Amount</th><th>Method</th></tr>
             {% for transaction in transactions %}
                 <tr>
-                    <td>{{ transaction.transaction_date }}</td>
+                    <td><a class="table-link" href="{{ url_for('edit_cash_transaction', transaction_id=transaction.id) }}">{{ transaction.transaction_date }}</a></td>
                     <td>{{ transaction.transaction_type }}</td>
                     <td>{{ transaction.contact_name or "-" }}</td>
                     <td>{{ transaction.category or "-" }}</td>

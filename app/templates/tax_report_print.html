@@ -7,7 +7,7 @@
             <img class="print-logo" src="{{ url_for('static', filename=company.logo_filename) }}" alt="{{ company.company_name }} logo">
         {% endif %}
         <h1>{{ company.company_name }}</h1>
-        <p>{{ year }} year-end tax report</p>
+        <p>{{ year }} year-end tax report ({{ basis_label|lower }})</p>
         {% if company.ein %}<p>EIN: {{ company.ein }}</p>{% endif %}
     </div>
     <div class="print-meta">
@@ -22,7 +22,7 @@
     <h3>Income summary</h3>
     <table class="print-table">
         <tr><th>Income source</th><th>Amount</th></tr>
-        <tr><td>Invoice income</td><td>{{ invoice_income|currency }}</td></tr>
+        <tr><td>{{ "Customer payments received" if basis == "cash" else "Invoice income" }}</td><td>{{ invoice_income|currency }}</td></tr>
         <tr><td>Direct income</td><td>{{ direct_income|currency }}</td></tr>
         <tr><td><strong>Total income</strong></td><td><strong>{{ total_income|currency }}</strong></td></tr>
     </table>

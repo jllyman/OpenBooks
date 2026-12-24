@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+    <div><p class="eyebrow">Accounts payable</p><h2>Bill from {{ bill.vendor_name }}</h2></div>
+    <div class="page-actions">
+        <a class="text-link" href="{{ url_for('bills') }}">Back to bills</a>
+    </div>
+</section>
+
+<section class="split wide">
+    <article class="panel form-panel">
+        <h3>Bill details</h3>
+        <form method="post">
+            <label>Vendor<input name="vendor_name" value="{{ bill.vendor_name }}" required></label>
+            <label>Reference<input name="reference" value="{{ bill.reference or '' }}"></label>
+            <label>Category<input name="category" value="{{ bill.category or '' }}"></label>
+            <label>Tax category
+                <select name="tax_category">
+                    {% for value, label in tax_categories %}
+                        <option value="{{ value }}" {% if value == (bill.tax_category or 'uncategorized') %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>Amount
+                <span class="money-field"><span>$</span><input name="amount" type="number" step="0.01" value="{{ bill.amount }}" required></span>
+            </label>
+            <label>Bill date<input name="bill_date" type="date" value="{{ bill.bill_date or '' }}"></label>
+            <label>Due date<input name="due_date" type="date" value="{{ bill.due_date }}" required></label>
+            <label>Status
+                <select name="status">
+                    {% for status in bill_status_choices %}
+                        <option {% if bill.status == status %}selected{% endif %}>{{ status }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>Job
+                <select name="job_id">
+                    <option value="">No linked job</option>
+                    {% for job in jobs %}
+                        <option value="{{ job.id }}" {% if bill.job_id == job.id %}selected{% endif %}>{{ job.name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label>Notes<textarea name="notes" rows="3">{{ bill.notes or '' }}</textarea></label>
+            <button type="submit">Save bill</button>
+        </form>
+        <form class="danger-zone" method="post" action="{{ url_for('delete_bill', bill_id=bill.id) }}"
+              onsubmit="return confirm('Delete this bill? This cannot be undone.');">
+            <button type="submit" class="small-button danger">Delete bill</button>
+            <span class="helper">Only possible when no payments are recorded. Otherwise set it to Void.</span>
+        </form>
+    </article>
+
+    <article class="panel">
+        {% set shown = bill_status(bill) %}
+        <h3>Summary</h3>
+        <table>
+            <tr><th>Amount</th><td>{{ bill.amount|currency }}</td></tr>
+            <tr><th>Open</th><td>{{ bill_balance(bill)|currency }}</td></tr>
+            <tr><th>Status</th><td><span class="status-pill status-{{ shown|lower|replace(' ', '-') }}">{{ shown }}</span></td></tr>
+        </table>
+
+        {% if bill_balance(bill) > 0 %}
+            <h3>Record a payment</h3>
+            <form method="post" action="{{ url_for('create_payment') }}" class="inline-payment">
+                <input type="hidden" name="payment_type" value="AP">
+                <input type="hidden" name="bill_id" value="{{ bill.id }}">
+                <input type="hidden" name="next" value="{{ url_for('edit_bill', bill_id=bill.id) }}">
+                <label>Date<input name="payment_date" type="date" value="{{ today }}" required></label>
+                <label>Amount<span class="money-field"><span>$</span><input name="amount" type="number" step="0.01" value="{{ bill_balance(bill) }}" required></span></label>
+                <label>Method<input name="method" placeholder="Check, ACH, card..."></label>
+                <button type="submit">Save payment</button>
+            </form>
+        {% endif %}
+
+        <h3>Payments</h3>
+        <table>
+            <tr><th>Date</th><th>Amount</th><th>Method</th></tr>
+            {% for payment in bill.payments %}
+                <tr>
+                    <td><a class="table-link" href="{{ url_for('edit_payment', payment_id=payment.id) }}">{{ payment.payment_date }}</a></td>
+                    <td>{{ payment.amount|currency }}</td>
+                    <td>{{ payment.method or "-" }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="3">No payments yet.</td></tr>
+            {% endfor %}
+        </table>
+    </article>
+</section>
+{% endblock %}

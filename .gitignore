@@ -7,3 +7,7 @@ venv/
 env/
 .env
 .openbooks_secret
+
+build/
+dist/
+backups/

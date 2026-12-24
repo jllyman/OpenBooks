@@ -1,16 +1,19 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
 from flask import current_app, flash, g, redirect, render_template, request, session, url_for
+from sqlalchemy import func
 from werkzeug.datastructures import FileStorage
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 from .database import (
+    BILL_STATUS_CHOICES,
+    INVOICE_STATUS_CHOICES,
     Account,
     AppUser,
     Bill,
@@ -34,16 +37,25 @@ from .database import (
     TicketType,
     WorkImage,
     add_default_job_fields,
+    bill_balance,
+    bill_counts,
     bill_paid,
+    bill_status,
     dashboard_snapshot,
     get_company_settings,
     get_session,
+    invoice_balance,
+    invoice_counts,
     invoice_paid,
+    invoice_status,
     invoice_total,
+    line_subtotal,
     money,
+    sales_tax,
     next_invoice_number,
     next_quote_number,
     next_ticket_number,
+    number_taken,
     quote_total,
 )
 
@@ -174,11 +186,11 @@ def appearance_settings(settings: CompanySettings | None) -> dict[str, str | int
 
 
 def open_invoice_amount(invoice: Invoice) -> Decimal:
-    return max(invoice_total(invoice) - invoice_paid(invoice), Decimal("0.00"))
+    return invoice_balance(invoice)
 
 
 def open_bill_amount(bill: Bill) -> Decimal:
-    return max(money(bill.amount) - bill_paid(bill), Decimal("0.00"))
+    return bill_balance(bill)
 
 
 def transaction_total(transactions: list[CashTransaction], transaction_type: str) -> Decimal:
@@ -196,6 +208,15 @@ def clean_tax_category(value: str | None) -> str:
 def clean_ticket_choice(value: str | None, choices: list[str], fallback: str) -> str:
     value = (value or "").strip()
     return value if value in choices else fallback
+
+
+def tax_rate_from_form() -> Decimal:
+    """Sales tax percent from the form, kept between 0 and 100."""
+    try:
+        rate = Decimal(str(request.form.get("tax_rate") or "0")).quantize(Decimal("0.001"))
+    except ArithmeticError:
+        rate = Decimal("0")
+    return max(Decimal("0"), min(rate, Decimal("100")))
 
 
 def optional_int(value: str | None) -> int | None:
@@ -257,16 +278,29 @@ def tax_year_options() -> list[int]:
     return list(range(current_year, current_year - 7, -1))
 
 
-def build_tax_report_context(session, year: int) -> dict:
+TAX_BASIS_OPTIONS = [("cash", "Cash basis"), ("accrual", "Accrual basis")]
+
+
+def clean_tax_basis(value: str | None) -> str:
+    return value if value in dict(TAX_BASIS_OPTIONS) else "cash"
+
+
+def build_tax_report_context(session, year: int, basis: str = "cash") -> dict:
+    """Income and Schedule C-style expenses for one calendar year.
+
+    Cash basis counts money when it changes hands: customer payments received
+    and vendor payments sent in the year. Accrual basis counts invoices by
+    issue date and bills by bill date. Drafts and voided items never count.
+    Direct income and expenses count by their own date either way.
+    """
+    basis = clean_tax_basis(basis)
     start = date(year, 1, 1)
     end = date(year, 12, 31)
-    invoices = session.query(Invoice).filter(Invoice.issue_date >= start, Invoice.issue_date <= end).order_by(Invoice.issue_date.asc()).all()
     income_transactions = session.query(CashTransaction).filter(
         CashTransaction.transaction_type == "Income",
         CashTransaction.transaction_date >= start,
         CashTransaction.transaction_date <= end,
     ).order_by(CashTransaction.transaction_date.asc()).all()
-    bills = session.query(Bill).filter(Bill.due_date >= start, Bill.due_date <= end).order_by(Bill.due_date.asc()).all()
     transactions = session.query(CashTransaction).filter(
         CashTransaction.transaction_type == "Expense",
         CashTransaction.transaction_date >= start,
@@ -275,21 +309,98 @@ def build_tax_report_context(session, year: int) -> dict:
 
     category_totals = {key: Decimal("0.00") for key, _label in TAX_CATEGORIES}
     income_rows = []
+    rows = []
     invoice_income = Decimal("0.00")
     direct_income = Decimal("0.00")
-    for invoice in invoices:
-        amount = invoice_total(invoice)
-        invoice_income += amount
-        income_rows.append(
-            {
-                "date": invoice.issue_date,
-                "source": "Invoice",
-                "name": invoice.customer.name,
-                "reference": invoice.invoice_number,
-                "category": "Invoice revenue",
-                "amount": amount,
-            }
-        )
+    paid_without_payment = []
+    sales_tax_collected = Decimal("0.00")
+
+    if basis == "cash":
+        payments = session.query(Payment).filter(
+            Payment.payment_date >= start, Payment.payment_date <= end
+        ).order_by(Payment.payment_date.asc()).all()
+        for payment in payments:
+            amount = money(payment.amount)
+            if payment.payment_type == "AR":
+                invoice = payment.invoice
+                tax_part = Decimal("0.00")
+                if invoice is not None and invoice_total(invoice) > 0:
+                    tax_part = money(amount * sales_tax(invoice) / invoice_total(invoice))
+                sales_tax_collected += tax_part
+                amount -= tax_part
+                invoice_income += amount
+                income_rows.append(
+                    {
+                        "date": payment.payment_date,
+                        "source": "Payment received",
+                        "name": invoice.customer.name if invoice else "-",
+                        "reference": invoice.invoice_number if invoice else (payment.notes or None),
+                        "category": "Invoice revenue",
+                        "amount": amount,
+                    }
+                )
+            elif payment.payment_type == "AP":
+                bill = payment.bill
+                category = clean_tax_category(bill.tax_category if bill else "uncategorized")
+                category_totals[category] += amount
+                rows.append(
+                    {
+                        "date": payment.payment_date,
+                        "source": "Bill payment",
+                        "name": bill.vendor_name if bill else "-",
+                        "reference": bill.reference if bill else None,
+                        "category": category,
+                        "amount": amount,
+                    }
+                )
+        # Marked Paid by hand with no payment recorded: there is no payment
+        # date, so cash basis cannot place it in a year. List it to fix.
+        for invoice in session.query(Invoice).filter(Invoice.status == "Paid").all():
+            missing = invoice_total(invoice) - invoice_paid(invoice)
+            if missing > 0:
+                paid_without_payment.append({"kind": "Invoice", "id": invoice.id, "label": invoice.invoice_number, "name": invoice.customer.name, "amount": missing})
+        for bill in session.query(Bill).filter(Bill.status == "Paid").all():
+            missing = money(bill.amount) - bill_paid(bill)
+            if missing > 0:
+                paid_without_payment.append({"kind": "Bill", "id": bill.id, "label": bill.reference or bill.vendor_name, "name": bill.vendor_name, "amount": missing})
+    else:
+        invoices = session.query(Invoice).filter(
+            Invoice.issue_date >= start, Invoice.issue_date <= end
+        ).order_by(Invoice.issue_date.asc()).all()
+        for invoice in invoices:
+            if not invoice_counts(invoice):
+                continue
+            amount = line_subtotal(invoice)
+            sales_tax_collected += sales_tax(invoice)
+            invoice_income += amount
+            income_rows.append(
+                {
+                    "date": invoice.issue_date,
+                    "source": "Invoice",
+                    "name": invoice.customer.name,
+                    "reference": invoice.invoice_number,
+                    "category": "Invoice revenue",
+                    "amount": amount,
+                }
+            )
+        bill_date = func.coalesce(Bill.bill_date, Bill.due_date)
+        bills = session.query(Bill).filter(bill_date >= start, bill_date <= end).order_by(bill_date.asc()).all()
+        for bill in bills:
+            if not bill_counts(bill):
+                continue
+            category = clean_tax_category(bill.tax_category or "uncategorized")
+            amount = money(bill.amount)
+            category_totals[category] += amount
+            rows.append(
+                {
+                    "date": bill.bill_date or bill.due_date,
+                    "source": "Bill",
+                    "name": bill.vendor_name,
+                    "reference": bill.reference,
+                    "category": category,
+                    "amount": amount,
+                }
+            )
 
     for transaction in income_transactions:
         amount = money(transaction.amount)
@@ -301,22 +412,6 @@ def build_tax_report_context(session, year: int) -> dict:
                 "name": transaction.contact_name or "-",
                 "reference": transaction.reference,
                 "category": transaction.category or "Direct income",
-                "amount": amount,
-            }
-        )
-
-    rows = []
-    for bill in bills:
-        category = clean_tax_category(bill.tax_category or "uncategorized")
-        amount = money(bill.amount)
-        category_totals[category] += amount
-        rows.append(
-            {
-                "date": bill.due_date,
-                "source": "Bill",
-                "name": bill.vendor_name,
-                "reference": bill.reference,
-                "category": category,
                 "amount": amount,
             }
         )
@@ -342,6 +437,11 @@ def build_tax_report_context(session, year: int) -> dict:
     total_expenses = sum(category_totals.values(), Decimal("0.00"))
     return {
         "year": year,
+        "basis": basis,
+        "basis_label": dict(TAX_BASIS_OPTIONS)[basis],
+        "basis_options": TAX_BASIS_OPTIONS,
+        "paid_without_payment": paid_without_payment,
+        "sales_tax_collected": sales_tax_collected,
         "year_options": tax_year_options(),
         "tax_categories": TAX_CATEGORIES,
         "tax_category_labels": TAX_CATEGORY_LABELS,
@@ -356,22 +456,102 @@ def build_tax_report_context(session, year: int) -> dict:
     }
 
 
-def build_reports_context(session):
-    invoices = session.query(Invoice).order_by(Invoice.issue_date.desc()).all()
-    bills = session.query(Bill).order_by(Bill.due_date.asc()).all()
-    cash_transactions = session.query(CashTransaction).order_by(CashTransaction.transaction_date.desc()).all()
+REPORT_RANGES = [
+    ("all", "All time"),
+    ("this_month", "This month"),
+    ("last_month", "Last month"),
+    ("this_quarter", "This quarter"),
+    ("this_year", "This year"),
+    ("last_year", "Last year"),
+    ("custom", "Custom dates"),
+]
+
+
+def report_period(args) -> tuple[str, date | None, date | None]:
+    """(range key, start, end) from ?range=...&start=...&end=..."""
+    today = date.today()
+    key = args.get("range", "all")
+    if key == "this_month":
+        return key, today.replace(day=1), today
+    if key == "last_month":
+        end = today.replace(day=1) - timedelta(days=1)
+        return key, end.replace(day=1), end
+    if key == "this_quarter":
+        return key, date(today.year, 3 * ((today.month - 1) // 3) + 1, 1), today
+    if key == "this_year":
+        return key, date(today.year, 1, 1), today
+    if key == "last_year":
+        return key, date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)
+    if key == "custom":
+        try:
+            return key, parse_date(args.get("start", "")), parse_date(args.get("end", ""))
+        except ValueError:
+            return key, None, None
+    return "all", None, None
+
+
+def in_period(value: date | None, start: date | None, end: date | None) -> bool:
+    if value is None:
+        return start is None and end is None
+    return (start is None or value >= start) and (end is None or value <= end)
+
+
+AGING_BUCKETS = ["Current", "1-30 days", "31-60 days", "61-90 days", "Over 90 days"]
+
+
+def ar_aging(invoices, today: date | None = None) -> dict:
+    """Open invoice balances grouped by how far past due they are."""
+    today = today or date.today()
+    totals = {bucket: Decimal("0.00") for bucket in AGING_BUCKETS}
+    rows = []
+    for invoice in invoices:
+        balance = invoice_balance(invoice)
+        if balance <= 0:
+            continue
+        days = (today - invoice.due_date).days if invoice.due_date else 0
+        if days <= 0:
+            bucket = "Current"
+        elif days <= 30:
+            bucket = "1-30 days"
+        elif days <= 60:
+            bucket = "31-60 days"
+        elif days <= 90:
+            bucket = "61-90 days"
+        else:
+            bucket = "Over 90 days"
+        totals[bucket] += balance
+        rows.append({"invoice": invoice, "days": max(days, 0), "bucket": bucket, "balance": balance})
+    rows.sort(key=lambda row: row["days"], reverse=True)
+    return {"buckets": AGING_BUCKETS, "totals": totals, "rows": rows}
+
+
+def build_reports_context(session, args=None):
+    range_key, start, end = report_period(args or {})
+    all_invoices = session.query(Invoice).order_by(Invoice.issue_date.desc()).all()
+    all_bills = session.query(Bill).order_by(Bill.due_date.asc()).all()
+    open_invoices = [invoice for invoice in all_invoices if invoice_counts(invoice)]
+    open_bills = [bill for bill in all_bills if bill_counts(bill)]
+    # Profit and loss covers the chosen period; open AR/AP is as of today.
+    invoices = [invoice for invoice in open_invoices if in_period(invoice.issue_date, start, end)]
+    bills = [bill for bill in open_bills if in_period(bill.bill_date or bill.due_date, start, end)]
+    cash_transactions = [
+        transaction
+        for transaction in session.query(CashTransaction).order_by(CashTransaction.transaction_date.desc()).all()
+        if in_period(transaction.transaction_date, start, end)
+    ]
     jobs = session.query(Job).order_by(Job.name.asc()).all()
     accounts = session.query(Account).order_by(Account.account_type.asc(), Account.name.asc()).all()
 
-    invoice_revenue = sum((invoice_total(invoice) for invoice in invoices), Decimal("0.00"))
+    invoice_revenue = sum((line_subtotal(invoice) for invoice in invoices), Decimal("0.00"))
+    sales_tax_billed = sum((sales_tax(invoice) for invoice in invoices), Decimal("0.00"))
     direct_income = transaction_total(cash_transactions, "Income")
     bill_expenses = sum((money(bill.amount) for bill in bills), Decimal("0.00"))
     direct_expenses = transaction_total(cash_transactions, "Expense")
     revenue = invoice_revenue + direct_income
     expenses = bill_expenses + direct_expenses
     gross_profit = revenue - expenses
-    ar_open = sum((open_invoice_amount(invoice) for invoice in invoices), Decimal("0.00"))
-    ap_open = sum((open_bill_amount(bill) for bill in bills), Decimal("0.00"))
+    ar_open = sum((open_invoice_amount(invoice) for invoice in open_invoices), Decimal("0.00"))
+    ap_open = sum((open_bill_amount(bill) for bill in open_bills), Decimal("0.00"))
     estimated_pipeline = sum(
         (money(job.estimated_amount) for job in jobs if job.status not in {"Done", "Cancelled"}),
         Decimal("0.00"),
@@ -381,6 +561,7 @@ def build_reports_context(session):
         "report": {
             "revenue": revenue,
             "invoice_revenue": invoice_revenue,
+            "sales_tax_billed": sales_tax_billed,
             "direct_income": direct_income,
             "expenses": expenses,
             "bill_expenses": bill_expenses,
@@ -390,8 +571,14 @@ def build_reports_context(session):
             "ap_open": ap_open,
             "estimated_pipeline": estimated_pipeline,
         },
-        "invoices": invoices,
-        "bills": bills,
+        "invoices": open_invoices,
+        "bills": open_bills,
+        "aging": ar_aging(open_invoices),
+        "report_ranges": REPORT_RANGES,
+        "range_key": range_key,
+        "period_start": start,
+        "period_end": end,
+        "period_label": dict(REPORT_RANGES).get(range_key, "All time"),
         "cash_transactions": cash_transactions,
         "accounts": accounts,
         "invoice_total": invoice_total,
@@ -401,7 +588,7 @@ def build_reports_context(session):
 
 
 def save_work_images(files: list[FileStorage]) -> list[WorkImage]:
-    upload_dir = Path(current_app.static_folder) / "uploads" / "work_images"
+    upload_dir = Path(current_app.config["UPLOADS_DIR"]) / "work_images"
     upload_dir.mkdir(parents=True, exist_ok=True)
 
     images = []
@@ -435,7 +622,7 @@ def save_logo(uploaded_file: FileStorage | None) -> str | None:
     if extension not in ALLOWED_IMAGE_EXTENSIONS:
         return None
 
-    upload_dir = Path(current_app.static_folder) / "uploads" / "company"
+    upload_dir = Path(current_app.config["UPLOADS_DIR"]) / "company"
     upload_dir.mkdir(parents=True, exist_ok=True)
     filename = f"logo-{uuid4().hex}{extension}"
     uploaded_file.save(upload_dir / filename)
@@ -451,7 +638,7 @@ def save_job_file(uploaded_file: FileStorage | None, file_type: str) -> tuple[st
     if extension not in ALLOWED_JOB_FILE_EXTENSIONS:
         return None
 
-    upload_dir = Path(current_app.static_folder) / "uploads" / "job_files"
+    upload_dir = Path(current_app.config["UPLOADS_DIR"]) / "job_files"
     upload_dir.mkdir(parents=True, exist_ok=True)
     filename = f"{file_type}-{uuid4().hex}{extension}"
     uploaded_file.save(upload_dir / filename)
@@ -462,9 +649,12 @@ def delete_static_file(filename: str | None) -> None:
     if not filename:
         return
 
-    static_root = Path(current_app.static_folder).resolve()
-    file_path = (static_root / filename).resolve()
-    if static_root in file_path.parents and file_path.exists():
+    # Stored names look like "uploads/<folder>/<file>", relative to the static URL.
+    if not filename.startswith("uploads/"):
+        return
+    uploads_root = Path(current_app.config["UPLOADS_DIR"]).resolve()
+    file_path = (uploads_root / filename.removeprefix("uploads/")).resolve()
+    if uploads_root in file_path.parents and file_path.exists():
         file_path.unlink()
 
 
@@ -507,6 +697,17 @@ def assign_job_contractors(session, job: Job) -> None:
 
 
 def register_routes(app):
+    from .records import register_record_routes
+
+    register_record_routes(app)
+    app.jinja_env.globals.update(
+        invoice_status=invoice_status,
+        invoice_balance=invoice_balance,
+        bill_status=bill_status,
+        bill_balance=bill_balance,
+        invoice_status_choices=INVOICE_STATUS_CHOICES,
+        bill_status_choices=BILL_STATUS_CHOICES,
+    )
     @app.before_request
     def require_login():
         endpoint = request.endpoint or ""
@@ -934,6 +1135,7 @@ def register_routes(app):
             return render_template(
                 "finance.html",
                 transactions=transactions,
+                jobs=session.query(Job).order_by(Job.name.asc()).all(),
                 accounts=accounts,
                 income_total=income_total,
                 expense_total=expense_total,
@@ -959,6 +1161,7 @@ def register_routes(app):
                     reference=request.form.get("reference", "").strip() or None,
                     method=request.form.get("method", "").strip() or None,
                     account_id=int(request.form["account_id"]) if request.form.get("account_id") else None,
+                    job_id=optional_int(request.form.get("job_id")),
                     notes=request.form.get("notes", "").strip() or None,
                 )
             )
@@ -1004,27 +1207,29 @@ def register_routes(app):
     def reports():
         with get_session() as session:
             company = session.get(CompanySettings, 1) or CompanySettings(id=1, company_name="OpenBooks")
-            return render_template("reports.html", company=company, **build_reports_context(session))
+            return render_template("reports.html", company=company, **build_reports_context(session, request.args))
 
     @app.get("/reports/tax")
     def tax_report():
         year = int(request.args.get("year", date.today().year))
+        basis = clean_tax_basis(request.args.get("basis"))
         with get_session() as session:
             company = session.get(CompanySettings, 1) or CompanySettings(id=1, company_name="OpenBooks")
-            return render_template("tax_report.html", company=company, **build_tax_report_context(session, year))
+            return render_template("tax_report.html", company=company, **build_tax_report_context(session, year, basis))
 
     @app.get("/reports/print")
     def print_reports():
         with get_session() as session:
             company = session.get(CompanySettings, 1) or CompanySettings(id=1, company_name="OpenBooks")
-            return render_template("reports_print.html", company=company, **build_reports_context(session))
+            return render_template("reports_print.html", company=company, **build_reports_context(session, request.args))
 
     @app.get("/reports/tax/print")
     def print_tax_report():
         year = int(request.args.get("year", date.today().year))
+        basis = clean_tax_basis(request.args.get("basis"))
         with get_session() as session:
             company = session.get(CompanySettings, 1) or CompanySettings(id=1, company_name="OpenBooks")
-            return render_template("tax_report_print.html", company=company, **build_tax_report_context(session, year))
+            return render_template("tax_report_print.html", company=company, **build_tax_report_context(session, year, basis))
 
     @app.get("/customers")
     def customers():
@@ -1040,6 +1245,11 @@ def register_routes(app):
                     name=request.form["name"].strip(),
                     email=request.form.get("email", "").strip() or None,
                     phone=request.form.get("phone", "").strip() or None,
+                    address_line_1=request.form.get("address_line_1", "").strip() or None,
+                    address_line_2=request.form.get("address_line_2", "").strip() or None,
+                    city=request.form.get("city", "").strip() or None,
+                    state=request.form.get("state", "").strip() or None,
+                    postal_code=request.form.get("postal_code", "").strip() or None,
                     notes=request.form.get("notes", "").strip() or None,
                 )
             )
@@ -1058,8 +1268,13 @@ def register_routes(app):
             customer.email = request.form.get("email", "").strip() or None
             customer.phone = request.form.get("phone", "").strip() or None
             customer.notes = request.form.get("notes", "").strip() or None
+            if "address_line_1" in request.form:
+                for field in ("address_line_1", "address_line_2", "city", "state", "postal_code"):
+                    setattr(customer, field, request.form.get(field, "").strip() or None)
 
         flash("Customer updated.")
+        if request.form.get("next") == "detail":
+            return redirect(url_for("customer_detail", customer_id=customer_id))
         return redirect(url_for("customers"))
 
     @app.get("/jobs")
@@ -1213,6 +1428,9 @@ def register_routes(app):
             ticket_type = apply_ticket_form(session, ticket)
             if not request.form.get("ticket_number", "").strip():
                 ticket.ticket_number = next_ticket_number(session, ticket_type)
+            elif number_taken(session, Ticket, Ticket.ticket_number, ticket.ticket_number):
+                flash(f"Ticket number {ticket.ticket_number} is already used. Leave it blank to get the next free number.")
+                return redirect(url_for("tickets"))
             if ticket_type:
                 save_ticket_detail_values(ticket, list(ticket_type.fields))
             session.add(ticket)
@@ -1290,6 +1508,10 @@ def register_routes(app):
         prices = request.form.getlist("item_unit_price")
 
         with get_session() as session:
+            quote_number = request.form["quote_number"].strip()
+            if number_taken(session, Quote, Quote.quote_number, quote_number):
+                flash(f"Quote number {quote_number} is already used. The next free number is {next_quote_number(session)}.")
+                return redirect(url_for("quotes"))
             quote = Quote(
                 customer_id=int(request.form["customer_id"]),
                 department_id=int(request.form["department_id"]) if request.form.get("department_id") else None,
@@ -1298,6 +1520,7 @@ def register_routes(app):
                 issue_date=parse_date(request.form["issue_date"]),
                 valid_until=parse_date(request.form.get("valid_until", "")),
                 status=request.form["status"],
+                tax_rate=tax_rate_from_form(),
                 notes=request.form.get("notes", "").strip() or None,
             )
 
@@ -1358,6 +1581,10 @@ def register_routes(app):
                 flash("Quote not found.")
                 return redirect(url_for("quotes"))
 
+            quote_number = request.form["quote_number"].strip()
+            if number_taken(session, Quote, Quote.quote_number, quote_number, exclude_id=quote.id):
+                flash(f"Quote number {quote_number} is already used by another quote. Nothing was saved.")
+                return redirect(url_for("edit_quote", quote_id=quote_id))
             quote.customer_id = int(request.form["customer_id"])
             quote.department_id = int(request.form["department_id"]) if request.form.get("department_id") else None
             quote.job_id = int(request.form["job_id"]) if request.form.get("job_id") else None
@@ -1365,6 +1592,7 @@ def register_routes(app):
             quote.issue_date = parse_date(request.form["issue_date"])
             quote.valid_until = parse_date(request.form.get("valid_until", ""))
             quote.status = request.form["status"]
+            quote.tax_rate = tax_rate_from_form()
             quote.notes = request.form.get("notes", "").strip() or None
             quote.line_items.clear()
 
@@ -1408,6 +1636,10 @@ def register_routes(app):
         prices = request.form.getlist("item_unit_price")
 
         with get_session() as session:
+            invoice_number = request.form["invoice_number"].strip()
+            if number_taken(session, Invoice, Invoice.invoice_number, invoice_number):
+                flash(f"Invoice number {invoice_number} is already used. The next free number is {next_invoice_number(session)}.")
+                return redirect(url_for("invoices"))
             invoice = Invoice(
                 customer_id=int(request.form["customer_id"]),
                 department_id=int(request.form["department_id"]) if request.form.get("department_id") else None,
@@ -1415,7 +1647,8 @@ def register_routes(app):
                 invoice_number=request.form["invoice_number"].strip(),
                 issue_date=parse_date(request.form["issue_date"]),
                 due_date=parse_date(request.form["due_date"]),
-                status=request.form["status"],
+                status=clean_ticket_choice(request.form.get("status"), INVOICE_STATUS_CHOICES, "Draft"),
+                tax_rate=tax_rate_from_form(),
                 notes=request.form.get("notes", "").strip() or None,
             )
 
@@ -1483,13 +1716,18 @@ def register_routes(app):
                 flash("Invoice not found.")
                 return redirect(url_for("invoices"))
 
+            invoice_number = request.form["invoice_number"].strip()
+            if number_taken(session, Invoice, Invoice.invoice_number, invoice_number, exclude_id=invoice.id):
+                flash(f"Invoice number {invoice_number} is already used by another invoice. Nothing was saved.")
+                return redirect(url_for("edit_invoice", invoice_id=invoice_id))
             invoice.customer_id = int(request.form["customer_id"])
             invoice.department_id = int(request.form["department_id"]) if request.form.get("department_id") else None
             invoice.job_id = int(request.form["job_id"]) if request.form.get("job_id") else None
             invoice.invoice_number = request.form["invoice_number"].strip()
             invoice.issue_date = parse_date(request.form["issue_date"])
             invoice.due_date = parse_date(request.form["due_date"])
-            invoice.status = request.form["status"]
+            invoice.status = clean_ticket_choice(request.form.get("status"), INVOICE_STATUS_CHOICES, "Draft")
+            invoice.tax_rate = tax_rate_from_form()
             invoice.notes = request.form.get("notes", "").strip() or None
             invoice.line_items.clear()
 
@@ -1515,6 +1753,7 @@ def register_routes(app):
             return render_template(
                 "bills.html",
                 bills=bills,
+                jobs=session.query(Job).order_by(Job.name.asc()).all(),
                 bill_paid=bill_paid,
                 tax_categories=TAX_CATEGORIES,
                 tax_category_labels=TAX_CATEGORY_LABELS,
@@ -1530,8 +1769,10 @@ def register_routes(app):
                     category=request.form.get("category", "").strip() or None,
                     tax_category=clean_tax_category(request.form.get("tax_category")),
                     amount=money(request.form["amount"]),
+                    bill_date=parse_date(request.form.get("bill_date", "")) or parse_date(request.form["due_date"]),
                     due_date=parse_date(request.form["due_date"]),
-                    status=request.form["status"],
+                    status=clean_ticket_choice(request.form.get("status"), BILL_STATUS_CHOICES, "Open"),
+                    job_id=optional_int(request.form.get("job_id")),
                     notes=request.form.get("notes", "").strip() or None,
                 )
             )
@@ -1548,12 +1789,15 @@ def register_routes(app):
 
     @app.post("/payments")
     def create_payment():
+        payment_type = "AP" if request.form.get("payment_type") == "AP" else "AR"
+        invoice_id = optional_int(request.form.get("invoice_id")) if payment_type == "AR" else None
+        bill_id = optional_int(request.form.get("bill_id")) if payment_type == "AP" else None
         with get_session() as session:
             session.add(
                 Payment(
-                    payment_type=request.form["payment_type"],
-                    invoice_id=int(request.form["invoice_id"]) if request.form.get("invoice_id") else None,
-                    bill_id=int(request.form["bill_id"]) if request.form.get("bill_id") else None,
+                    payment_type=payment_type,
+                    invoice_id=invoice_id,
+                    bill_id=bill_id,
                     payment_date=parse_date(request.form["payment_date"]),
                     amount=money(request.form["amount"]),
                     method=request.form.get("method", "").strip() or None,
@@ -1561,4 +1805,7 @@ def register_routes(app):
                 )
             )
         flash("Payment saved.")
+        target = request.form.get("next", "")
+        if target.startswith("/") and not target.startswith("//"):
+            return redirect(target)
         return redirect(url_for("payments"))

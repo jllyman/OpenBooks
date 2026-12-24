@@ -28,6 +28,11 @@ class Customer(Base):
     name: Mapped[str] = mapped_column(String(120), unique=True)
     email: Mapped[str | None] = mapped_column(String(120))
     phone: Mapped[str | None] = mapped_column(String(40))
+    address_line_1: Mapped[str | None] = mapped_column(String(160))
+    address_line_2: Mapped[str | None] = mapped_column(String(160))
+    city: Mapped[str | None] = mapped_column(String(80))
+    state: Mapped[str | None] = mapped_column(String(40))
+    postal_code: Mapped[str | None] = mapped_column(String(20))
     notes: Mapped[str | None] = mapped_column(Text)
 
     jobs: Mapped[list["Job"]] = relationship(back_populates="customer")
@@ -173,9 +178,11 @@ class CashTransaction(Base):
     reference: Mapped[str | None] = mapped_column(String(80))
     method: Mapped[str | None] = mapped_column(String(60))
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))
     notes: Mapped[str | None] = mapped_column(Text)
 
     account: Mapped[Account | None] = relationship(back_populates="cash_transactions")
+    job: Mapped["Job | None"] = relationship(back_populates="cash_transactions")
 
 
 class Job(Base):
@@ -205,6 +212,8 @@ class Job(Base):
     invoices: Mapped[list["Invoice"]] = relationship(back_populates="job")
     tickets: Mapped[list["Ticket"]] = relationship(back_populates="job")
     contractors: Mapped[list[Contractor]] = relationship(secondary=job_contractors, back_populates="jobs")
+    bills: Mapped[list["Bill"]] = relationship(back_populates="job")
+    cash_transactions: Mapped[list[CashTransaction]] = relationship(back_populates="job")
 
 
 class Ticket(Base):
@@ -316,6 +325,7 @@ class Quote(Base):
     issue_date: Mapped[date] = mapped_column(Date)
     valid_until: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(40), default="Draft")
+    tax_rate: Mapped[Decimal] = mapped_column(Numeric(6, 3), default=0)  # percent
     notes: Mapped[str | None] = mapped_column(Text)
 
     customer: Mapped[Customer] = relationship(back_populates="quotes")
@@ -350,6 +360,7 @@ class Invoice(Base):
     issue_date: Mapped[date] = mapped_column(Date)
     due_date: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(40), default="Draft")
+    tax_rate: Mapped[Decimal] = mapped_column(Numeric(6, 3), default=0)  # percent
     notes: Mapped[str | None] = mapped_column(Text)
 
     customer: Mapped[Customer] = relationship(back_populates="invoices")
@@ -397,11 +408,14 @@ class Bill(Base):
     category: Mapped[str | None] = mapped_column(String(80))
     tax_category: Mapped[str | None] = mapped_column(String(120))
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    bill_date: Mapped[date | None] = mapped_column(Date)
     due_date: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(40), default="Open")
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))
     notes: Mapped[str | None] = mapped_column(Text)
 
     payments: Mapped[list["Payment"]] = relationship(back_populates="bill")
+    job: Mapped[Job | None] = relationship(back_populates="bills")
 
 
 class Payment(Base):
@@ -494,6 +508,16 @@ def ensure_schema_compatibility() -> None:
             bill_columns = {column["name"] for column in inspector.get_columns("bills")}
             if "tax_category" not in bill_columns:
                 connection.execute(text("ALTER TABLE bills ADD COLUMN tax_category VARCHAR(120)"))
+            if "bill_date" not in bill_columns:
+                connection.execute(text("ALTER TABLE bills ADD COLUMN bill_date DATE"))
+                connection.execute(text("UPDATE bills SET bill_date = due_date WHERE bill_date IS NULL"))
+            # Partly paid and overdue are now worked out from payments and dates.
+            connection.execute(text("UPDATE bills SET status = 'Open' WHERE status NOT IN ('Open', 'Paid', 'Void')"))
+
+        if "invoices" in table_names:
+            connection.execute(
+                text("UPDATE invoices SET status = 'Sent' WHERE status NOT IN ('Draft', 'Sent', 'Paid', 'Void')")
+            )
 
         if "cash_transactions" in table_names:
             transaction_columns = {column["name"] for column in inspector.get_columns("cash_transactions")}
@@ -512,7 +536,20 @@ def ensure_schema_compatibility() -> None:
             "state": "VARCHAR(40)",
             "postal_code": "VARCHAR(20)",
         }
-        for table_name in ["employees", "contractors"]:
+        new_columns = {
+            "invoices": {"tax_rate": "NUMERIC(6, 3) DEFAULT 0"},
+            "quotes": {"tax_rate": "NUMERIC(6, 3) DEFAULT 0"},
+            "bills": {"job_id": "INTEGER"},
+            "cash_transactions": {"job_id": "INTEGER"},
+        }
+        for table_name, columns in new_columns.items():
+            if table_name in table_names:
+                existing_columns = {column["name"] for column in inspector.get_columns(table_name)}
+                for column_name, column_type in columns.items():
+                    if column_name not in existing_columns:
+                        connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_type}"))
+
+        for table_name in ["employees", "contractors", "customers"]:
             if table_name in table_names:
                 existing_columns = {column["name"] for column in inspector.get_columns(table_name)}
                 for column_name, column_type in address_columns.items():
@@ -644,18 +681,25 @@ def money(value: Decimal | int | float | None) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"))
 
 
-def invoice_total(invoice: Invoice) -> Decimal:
+def line_subtotal(document: Invoice | Quote) -> Decimal:
     total = Decimal("0.00")
-    for item in invoice.line_items:
+    for item in document.line_items:
         total += money(item.quantity) * money(item.unit_price)
-    return total
+    return money(total)
+
+
+def sales_tax(document: Invoice | Quote) -> Decimal:
+    """Sales tax on the whole subtotal at the document's rate (a percent)."""
+    rate = Decimal(str(document.tax_rate or 0))
+    return money(line_subtotal(document) * rate / Decimal("100"))
+
+
+def invoice_total(invoice: Invoice) -> Decimal:
+    return line_subtotal(invoice) + sales_tax(invoice)
 
 
 def quote_total(quote: Quote) -> Decimal:
-    total = Decimal("0.00")
-    for item in quote.line_items:
-        total += money(item.quantity) * money(item.unit_price)
-    return total
+    return line_subtotal(quote) + sales_tax(quote)
 
 
 def invoice_paid(invoice: Invoice) -> Decimal:
@@ -674,22 +718,66 @@ def bill_paid(bill: Bill) -> Decimal:
     return total
 
 
+# Statuses a person picks. "Paid" set by hand means it was settled outside
+# OpenBooks; otherwise Paid, Partially Paid and Overdue follow the payments
+# and the due date (see invoice_status / bill_status).
+INVOICE_STATUS_CHOICES = ["Draft", "Sent", "Paid", "Void"]
+BILL_STATUS_CHOICES = ["Open", "Paid", "Void"]
+
+
+def invoice_counts(invoice: Invoice) -> bool:
+    """Drafts and voided invoices are not money owed or earned."""
+    return invoice.status not in {"Draft", "Void"}
+
+
+def bill_counts(bill: Bill) -> bool:
+    return bill.status != "Void"
+
+
+def invoice_balance(invoice: Invoice) -> Decimal:
+    if not invoice_counts(invoice) or invoice.status == "Paid":
+        return Decimal("0.00")
+    return max(invoice_total(invoice) - invoice_paid(invoice), Decimal("0.00"))
+
+
+def bill_balance(bill: Bill) -> Decimal:
+    if not bill_counts(bill) or bill.status == "Paid":
+        return Decimal("0.00")
+    return max(money(bill.amount) - bill_paid(bill), Decimal("0.00"))
+
+
+def invoice_status(invoice: Invoice, today: date | None = None) -> str:
+    if invoice.status in {"Draft", "Void"}:
+        return invoice.status
+    paid = invoice_paid(invoice)
+    if invoice_balance(invoice) == 0:
+        return "Paid"
+    if invoice.due_date and invoice.due_date < (today or date.today()):
+        return "Overdue"
+    return "Partially Paid" if paid > 0 else "Sent"
+
+
+def bill_status(bill: Bill, today: date | None = None) -> str:
+    if bill.status == "Void":
+        return "Void"
+    if bill_balance(bill) == 0:
+        return "Paid"
+    if bill.due_date and bill.due_date < (today or date.today()):
+        return "Overdue"
+    return "Partially Paid" if bill_paid(bill) > 0 else "Open"
+
+
 def dashboard_snapshot(session: Session) -> dict[str, Decimal | int]:
-    invoices = session.scalars(select(Invoice)).all()
-    bills = session.scalars(select(Bill)).all()
+    invoices = [invoice for invoice in session.scalars(select(Invoice)).all() if invoice_counts(invoice)]
+    bills = [bill for bill in session.scalars(select(Bill)).all() if bill_counts(bill)]
     cash_transactions = session.scalars(select(CashTransaction)).all()
     jobs = session.scalars(select(Job)).all()
     tickets = session.scalars(select(Ticket)).all()
 
-    ar_open = Decimal("0.00")
-    for invoice in invoices:
-        ar_open += max(invoice_total(invoice) - invoice_paid(invoice), Decimal("0.00"))
+    ar_open = sum((invoice_balance(invoice) for invoice in invoices), Decimal("0.00"))
+    ap_open = sum((bill_balance(bill) for bill in bills), Decimal("0.00"))
 
-    ap_open = Decimal("0.00")
-    for bill in bills:
-        ap_open += max(money(bill.amount) - bill_paid(bill), Decimal("0.00"))
-
-    revenue = sum((invoice_total(invoice) for invoice in invoices), Decimal("0.00"))
+    revenue = sum((line_subtotal(invoice) for invoice in invoices), Decimal("0.00"))  # before sales tax
     revenue += sum(
         (money(transaction.amount) for transaction in cash_transactions if transaction.transaction_type == "Income"),
         Decimal("0.00"),
@@ -712,20 +800,39 @@ def dashboard_snapshot(session: Session) -> dict[str, Decimal | int]:
     }
 
 
+def next_number(session: Session, column, prefix: str) -> str:
+    """Next unused number like INV-0005: one past the highest number in use
+    with this prefix, so hand-edited numbers never cause a clash."""
+    used = {value for value in session.scalars(select(column).where(column.like(f"{prefix}%")))}
+    highest = 0
+    for value in used:
+        suffix = value[len(prefix):]
+        if suffix.isdigit():
+            highest = max(highest, int(suffix))
+    candidate = highest + 1
+    while f"{prefix}{candidate:04d}" in used:
+        candidate += 1
+    return f"{prefix}{candidate:04d}"
+
+
+def number_taken(session: Session, model, column, value: str, exclude_id: int | None = None) -> bool:
+    query = select(model.id).where(column == value)
+    if exclude_id is not None:
+        query = query.where(model.id != exclude_id)
+    return session.scalar(query) is not None
+
+
 def next_invoice_number(session: Session) -> str:
-    count = session.scalar(select(func.count(Invoice.id))) or 0
-    return f"INV-{count + 1:04d}"
+    return next_number(session, Invoice.invoice_number, "INV-")
 
 
 def next_quote_number(session: Session) -> str:
-    count = session.scalar(select(func.count(Quote.id))) or 0
-    return f"Q-{count + 1:04d}"
+    return next_number(session, Quote.quote_number, "Q-")
 
 
 def next_ticket_number(session: Session, ticket_type: TicketType | None = None) -> str:
     prefix = ticket_type.ticket_prefix if ticket_type else "T-"
-    count = session.scalar(select(func.count(Ticket.id)).where(Ticket.ticket_number.like(f"{prefix}%"))) or 0
-    return f"{prefix}{count + 1:04d}"
+    return next_number(session, Ticket.ticket_number, prefix)
 
 
 def get_company_settings(session: Session) -> CompanySettings:

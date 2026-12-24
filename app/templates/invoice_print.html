@@ -22,7 +22,7 @@
         <h2>{{ invoice.invoice_number }}</h2>
         <p>Issue: {{ invoice.issue_date }}</p>
         <p>Due: {{ invoice.due_date }}</p>
-        <p>Status: {{ invoice.status }}</p>
+        <p>Status: {{ invoice_status(invoice) }}</p>
     </div>
 </header>
 
@@ -30,6 +30,8 @@
     <div>
         <p class="eyebrow">Bill to</p>
         <h3>{{ invoice.customer.name }}</h3>
+        {% if invoice.customer.address_line_1 %}<p>{{ invoice.customer.address_line_1 }}{% if invoice.customer.address_line_2 %}<br>{{ invoice.customer.address_line_2 }}{% endif %}</p>{% endif %}
+        {% if invoice.customer.city or invoice.customer.state or invoice.customer.postal_code %}<p>{{ invoice.customer.city or "" }}{% if invoice.customer.state %}, {{ invoice.customer.state }}{% endif %} {{ invoice.customer.postal_code or "" }}</p>{% endif %}
         <p>{{ invoice.customer.email or "" }}</p>
         <p>{{ invoice.customer.phone or "" }}</p>
     </div>
@@ -66,9 +68,11 @@
             <td>{{ (item.quantity * item.unit_price)|currency }}</td>
         </tr>
     {% endfor %}
+    <tr><td colspan="3">Subtotal</td><td>{{ line_subtotal(invoice)|currency }}</td></tr>
+    {% if sales_tax(invoice) %}<tr><td colspan="3">Sales tax ({{ invoice.tax_rate }}%)</td><td>{{ sales_tax(invoice)|currency }}</td></tr>{% endif %}
     <tr><td colspan="3"><strong>Total</strong></td><td><strong>{{ invoice_total(invoice)|currency }}</strong></td></tr>
     <tr><td colspan="3">Paid</td><td>{{ invoice_paid(invoice)|currency }}</td></tr>
-    <tr><td colspan="3"><strong>Open balance</strong></td><td><strong>{{ (invoice_total(invoice) - invoice_paid(invoice))|currency }}</strong></td></tr>
+    <tr><td colspan="3"><strong>Open balance</strong></td><td><strong>{{ invoice_balance(invoice)|currency }}</strong></td></tr>
 </table>
 
 {% if invoice.notes %}
