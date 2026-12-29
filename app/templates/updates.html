@@ -18,7 +18,7 @@
             <button type="submit" class="small-button">Check for updates</button>
         </form>
         {% if error %}
-            <p class="helper">The last check couldn't reach GitHub. OpenBooks works normally without it.</p>
+            <p class="helper">{{ error }} OpenBooks works normally without it.</p>
         {% endif %}
         <p class="helper">Your company data is never changed by downloading an update. When a new version first opens your file it saves a backup copy first, and if anything goes wrong it puts that copy back.</p>
     </article>
@@ -39,6 +39,9 @@
         {% elif latest %}
             <h3>You're up to date</h3>
             <p>The newest published version is {{ latest.version }}.</p>
+        {% elif no_releases %}
+            <h3>You're up to date</h3>
+            <p>No updates have been published yet. When a new version is released, it will show up here.</p>
         {% else %}
             <h3>No update information yet</h3>
             <p>Use "Check for updates" to look now.</p>

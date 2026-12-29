@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -35,7 +36,7 @@ DOWNLOAD_PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"
 INSTALLER_NAME = re.compile(r"^OpenBooks-Setup-(\d+\.\d+\.\d+)\.exe$")
 USER_AGENT = f"OpenBooks/{__version__} (update check)"
 
-_state = {"checked_at": None, "latest": None, "error": None}
+_state = {"checked_at": None, "latest": None, "error": None, "no_releases": False}
 _lock = threading.Lock()
 
 
@@ -72,13 +73,23 @@ def parse_release(data: dict) -> dict | None:
 
 def check_now() -> dict | None:
     """Ask GitHub for the latest release. Returns it if it is newer than this copy."""
+    latest, error, no_releases = None, None, False
     try:
         latest = parse_release(json.loads(_get(API_URL)))
-        error = None
-    except Exception as exc:  # offline, rate limited, no releases yet...
-        latest, error = None, str(exc)
+        no_releases = latest is None  # a release without an installer attached
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            no_releases = True  # GitHub answered: nothing published yet
+        elif exc.code in (403, 429):
+            error = "GitHub is limiting update checks right now. Try again in an hour."
+        else:
+            error = f"GitHub answered with an error ({exc.code}). Try again later."
+    except (urllib.error.URLError, OSError):
+        error = "Could not reach GitHub. Check the internet connection and try again."
+    except Exception as exc:
+        error = f"The update check failed: {exc}"
     with _lock:
-        _state.update(checked_at=time.time(), latest=latest, error=error)
+        _state.update(checked_at=time.time(), latest=latest, error=error, no_releases=no_releases)
     return update_available()
 
 
@@ -165,6 +176,7 @@ def register_update_routes(app) -> None:
             available=update_available(),
             latest=_state.get("latest"),
             error=_state.get("error"),
+            no_releases=_state.get("no_releases"),
             checked_at=_state.get("checked_at"),
             repo=GITHUB_REPO,
         )
@@ -175,7 +187,9 @@ def register_update_routes(app) -> None:
         if found:
             flash(f"OpenBooks {found['version']} is available.")
         elif _state.get("error"):
-            flash("Could not reach GitHub to check for updates. Check the internet connection and try again.")
+            flash(_state["error"])
+        elif _state.get("no_releases"):
+            flash(f"No updates have been published yet. You have the newest version ({__version__}).")
         else:
             flash(f"You have the latest version ({__version__}).")
         return redirect(url_for("updates"))
