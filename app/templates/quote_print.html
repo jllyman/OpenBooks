@@ -40,7 +40,7 @@
     <tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Total</th></tr>
     {% for item in quote.line_items %}
         <tr>
-            <td>{{ item.description }}</td>
+            <td>{{ item.description }}{% if item.image_filename %}<br><img class="print-line-photo" src="{{ url_for('static', filename=item.image_filename) }}" alt="">{% endif %}</td>
             <td>{{ item.quantity }}</td>
             <td>{{ item.unit_price|currency }}</td>
             <td>{{ (item.quantity * item.unit_price)|currency }}</td>

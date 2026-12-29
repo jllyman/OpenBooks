@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% from "_macros.html" import work_form, work_timeline, status_pill with context %}
+{% block content %}
+{% set here = url_for('edit_job', job_id=job.id) %}
+{% set costs = job_costs(job) %}
+<section class="page-head">
+    <div>
+        <p class="eyebrow">Job</p>
+        <h2>{{ job.name }} {{ status_pill(job.status) }}</h2>
+    </div>
+    <div class="page-actions">
+        <a class="button-link secondary" href="{{ url_for('print_job', job_id=job.id) }}" target="_blank"><span class="icon icon-printer"></span>Job summary</a>
+        <a class="text-link" href="{{ url_for('jobs') }}">All jobs</a>
+    </div>
+</section>
+
+<section class="customer-strip">
+    <a class="customer-name" href="{{ url_for('customer_detail', customer_id=job.customer.id) }}"><span class="icon icon-customers"></span>{{ job.customer.name }}</a>
+    {% if job.customer.phone %}<a href="tel:{{ job.customer.phone }}"><span class="icon icon-phone"></span>{{ job.customer.phone }}</a>{% endif %}
+    {% if job.customer.email %}<a href="mailto:{{ job.customer.email }}"><span class="icon icon-mail"></span>{{ job.customer.email }}</a>{% endif %}
+    {% if job.customer.address_line_1 %}<span><span class="icon icon-pin"></span>{{ job.customer.address_line_1 }}{% if job.customer.city %}, {{ job.customer.city }}{% endif %}</span>{% endif %}
+    {% if job.due_date %}<span><span class="icon icon-clock"></span>Due {{ job.due_date.strftime('%b %d') }}</span>{% endif %}
+</section>
+
+<ol class="stepper">
+    {% for stage in stages %}
+        <li class="step {% if stage.done %}done{% elif stage.current %}current{% endif %}">
+            <a href="#{{ stage.key }}">
+                <span class="step-dot">{% if stage.done %}<span class="icon icon-check"></span>{% else %}{{ loop.index }}{% endif %}</span>
+                <span><strong>{{ stage.label }}</strong><em>{{ stage.detail }}</em></span>
+            </a>
+        </li>
+    {% endfor %}
+</ol>
+
+{% if next_step %}
+    <section class="next-step">
+        <span class="icon icon-arrow-right"></span>
+        <p>{{ next_step.text }}</p>
+        {% if next_step.action == "invoice" %}
+            <a class="button-link" href="{{ url_for('build_job_invoice', job_id=job.id) }}">Build invoice</a>
+        {% elif next_step.action in ("draft", "payment") %}
+            <a class="button-link" href="{{ url_for('edit_invoice', invoice_id=next_step.invoice.id) }}">Open {{ next_step.invoice.invoice_number }}</a>
+        {% elif next_step.action == "quote" %}
+            <form method="post" action="{{ url_for('new_job_quote', job_id=job.id) }}"><button type="submit">New quote</button></form>
+            <a class="button-link secondary" href="#work">Log work</a>
+        {% elif next_step.action == "work" %}
+            <a class="button-link" href="#work">Log work</a>
+        {% endif %}
+    </section>
+{% endif %}
+
+<div class="workspace">
+    <div class="workspace-main">
+        <article class="panel" id="quote">
+            <div class="panel-head">
+                <h3><span class="icon icon-quotes"></span>Quotes</h3>
+                <form method="post" action="{{ url_for('new_job_quote', job_id=job.id) }}"><button type="submit" class="small-button"><span class="icon icon-plus"></span>New quote</button></form>
+            </div>
+            <table class="data-table">
+                <tr><th>No.</th><th>Issued</th><th>Lines</th><th class="num">Total</th><th>Status</th></tr>
+                {% for quote in job.quotes|sort(attribute='issue_date', reverse=true) %}
+                    <tr>
+                        <td><a class="table-link" href="{{ url_for('edit_quote', quote_id=quote.id) }}">{{ quote.quote_number }}</a></td>
+                        <td>{{ quote.issue_date.strftime('%b %d, %Y') }}</td>
+                        <td>{{ quote.line_items|length }}</td>
+                        <td class="num">{{ (line_subtotal(quote) + sales_tax(quote))|currency }}</td>
+                        <td>{{ status_pill(quote.status) }}{% if quote_invoiced(quote) %} <span class="badge badge-done">Invoiced</span>{% endif %}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="5" class="empty-state">No quotes. Make one to price the work, or skip straight to the work log.</td></tr>
+                {% endfor %}
+            </table>
+        </article>
+
+        <article class="panel" id="work">
+            <div class="panel-head">
+                <h3><span class="icon icon-tool"></span>Work log</h3>
+                {% if unbilled_total %}<span class="badge badge-warn">{{ unbilled_total|currency }} to bill</span>{% endif %}
+            </div>
+            {{ work_form(job=job, tickets=job.tickets, next_url=here ~ '#work', technicians=technicians, default_technician=default_technician, work_kinds=work_kinds, labor_rate=labor_rate) }}
+            {{ work_timeline(entries, next_url=here ~ '#work') }}
+        </article>
+
+        <article class="panel" id="invoice">
+            <div class="panel-head">
+                <h3><span class="icon icon-invoices"></span>Invoices</h3>
+                <a class="button-link small" href="{{ url_for('build_job_invoice', job_id=job.id) }}"><span class="icon icon-plus"></span>Build invoice</a>
+            </div>
+            <table class="data-table" id="paid">
+                <tr><th>No.</th><th>Issued</th><th class="num">Total</th><th class="num">Open</th><th>Status</th></tr>
+                {% for invoice in job.invoices|sort(attribute='issue_date', reverse=true) %}
+                    <tr>
+                        <td><a class="table-link" href="{{ url_for('edit_invoice', invoice_id=invoice.id) }}">{{ invoice.invoice_number }}</a></td>
+                        <td>{{ invoice.issue_date.strftime('%b %d, %Y') }}</td>
+                        <td class="num">{{ invoice_total(invoice)|currency }}</td>
+                        <td class="num">{{ invoice_balance(invoice)|currency }}</td>
+                        <td>{{ status_pill(invoice_status(invoice)) }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="5" class="empty-state">Not billed yet. "Build invoice" gathers accepted quotes and unbilled work for you.</td></tr>
+                {% endfor %}
+            </table>
+        </article>
+    </div>
+
+    <aside class="workspace-side">
+        <article class="panel">
+            <h3><span class="icon icon-money"></span>Job money</h3>
+            <dl class="money-list">
+                <div><dt>Estimate</dt><dd>{{ costs.estimate|currency }}</dd></div>
+                <div><dt>Invoiced (before tax)</dt><dd>{{ costs.invoiced|currency }}</dd></div>
+                <div><dt>Received</dt><dd>{{ costs.received|currency }}</dd></div>
+                <div><dt>Bills</dt><dd>{{ costs.bill_cost|currency }}</dd></div>
+                <div><dt>Expenses</dt><dd>{{ costs.expense_cost|currency }}</dd></div>
+                <div><dt>Other costs</dt><dd>{{ costs.other_cost|currency }}</dd></div>
+                <div><dt>Total cost</dt><dd>{{ costs.total_cost|currency }}</dd></div>
+                <div class="total"><dt>Profit so far</dt><dd>{{ costs.profit|currency }}</dd></div>
+            </dl>
+            {% if job.bills or job.cash_transactions %}
+                <details class="quiet-details">
+                    <summary>Cost details</summary>
+                    <table class="data-table">
+                        {% for bill in job.bills %}<tr><td><a class="table-link" href="{{ url_for('edit_bill', bill_id=bill.id) }}">Bill: {{ bill.vendor_name }}</a></td><td class="num">{{ bill.amount|currency }}</td></tr>{% endfor %}
+                        {% for t in job.cash_transactions if t.transaction_type == "Expense" %}<tr><td><a class="table-link" href="{{ url_for('edit_cash_transaction', transaction_id=t.id) }}">Expense: {{ t.contact_name or t.category or "-" }}</a></td><td class="num">{{ t.amount|currency }}</td></tr>{% endfor %}
+                        {% if costs.other_cost %}<tr><td>Other costs</td><td class="num">{{ costs.other_cost|currency }}</td></tr>{% endif %}
+                    </table>
+                </details>
+            {% endif %}
+            <p class="muted small">Link bills and expenses to this job when you enter them.</p>
+        </article>
+
+        <article class="panel">
+            <h3><span class="icon icon-ticket"></span>Tickets</h3>
+            <ul class="plain-list">
+                {% for ticket in job.tickets %}
+                    <li><a class="table-link" href="{{ url_for('edit_ticket', ticket_id=ticket.id) }}">{{ ticket.ticket_number }}</a> {{ ticket.subject }} {{ status_pill(ticket.status) }}
+                        {% if ticket.vehicle_make or ticket.vehicle_model %}<span class="muted small">{{ ticket.vehicle_year or "" }} {{ ticket.vehicle_make or "" }} {{ ticket.vehicle_model or "" }}</span>{% endif %}
+                    </li>
+                {% else %}
+                    <li class="muted">No tickets on this job.</li>
+                {% endfor %}
+            </ul>
+            <form class="inline-form" method="post" action="{{ url_for('new_job_ticket', job_id=job.id) }}">
+                <input name="subject" placeholder="New ticket subject" aria-label="Ticket subject">
+                <select name="ticket_type_id" aria-label="Ticket type">
+                    {% for tt in ticket_types %}<option value="{{ tt.id }}">{{ tt.name }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="small-button">Add</button>
+            </form>
+        </article>
+
+        <article class="panel">
+            <details class="quiet-details" {% if not job.description and not job.department %}{% endif %}>
+                <summary><span class="icon icon-settings"></span>Job details and files</summary>
+                <form method="post" enctype="multipart/form-data">
+                    <label>Customer
+                        <select name="customer_id" required>
+                            {% for customer in customers %}
+                                <option value="{{ customer.id }}" {% if job.customer_id == customer.id %}selected{% endif %}>{{ customer.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Job name<input name="name" value="{{ job.name }}" required></label>
+                    <div class="form-grid two">
+                        <label>Status
+                            <select name="status">
+                                {% for status in ["Planned", "Quoted", "In Progress", "Waiting", "Done", "Cancelled"] %}
+                                    <option {% if job.status == status %}selected{% endif %}>{{ status }}</option>
+                                {% endfor %}
+                            </select>
+                        </label>
+                        <label>Due date<input name="due_date" type="date" value="{{ job.due_date or '' }}"></label>
+                    </div>
+                    <label>Department
+                        <select name="department_id">
+                            <option value="">-</option>
+                            {% for department in departments %}
+                                <option value="{{ department.id }}" {% if job.department_id == department.id %}selected{% endif %}>{{ department.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <div class="form-grid two">
+                        <label>Estimate<span class="money-field"><span>$</span><input name="estimated_amount" type="number" step="0.01" value="{{ job.estimated_amount }}"></span></label>
+                        <label>Other costs<span class="money-field"><span>$</span><input name="actual_cost" type="number" step="0.01" value="{{ job.actual_cost }}"></span></label>
+                    </div>
+                    <label>Contractors
+                        <select name="contractor_ids" multiple size="4">
+                            {% for contractor in contractors %}
+                                <option value="{{ contractor.id }}" {% if contractor in job.contractors %}selected{% endif %}>{{ contractor.name }}{% if contractor.company_name %} - {{ contractor.company_name }}{% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>Description<textarea name="description" rows="3">{{ job.description or "" }}</textarea></label>
+                    {% for field in detail_fields %}
+                        {% set detail_value = detail_values.get(field.id) %}
+                        {% set value = detail_value.value if detail_value else "" %}
+                        {% if field.field_type == "long_text" %}
+                            <label>{{ field.label }}<textarea name="field_{{ field.id }}" rows="3">{{ value or "" }}</textarea></label>
+                        {% elif field.field_type == "checkbox" %}
+                            <label class="check-row"><input name="field_{{ field.id }}" type="checkbox" {% if value == "Yes" %}checked{% endif %}> {{ field.label }}</label>
+                        {% elif field.field_type == "date" %}
+                            <label>{{ field.label }}<input name="field_{{ field.id }}" type="date" value="{{ value or '' }}"></label>
+                        {% elif field.field_type == "number" %}
+                            <label>{{ field.label }}<input name="field_{{ field.id }}" type="number" step="0.01" value="{{ value or '' }}"></label>
+                        {% else %}
+                            <label>{{ field.label }}<input name="field_{{ field.id }}" value="{{ value or '' }}"></label>
+                        {% endif %}
+                    {% endfor %}
+                    <label>Drawing file<input name="drawing_file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.svg,.ai,.dwg,.dxf"></label>
+                    <label>Model file<input name="model_file" type="file" accept=".step,.stp,.iges,.igs,.stl,.obj,.3mf,.3dm,.f3d,.fcstd,.sldprt,.sldasm,.skp"></label>
+                    <button type="submit">Save job</button>
+                </form>
+                {% if job.drawing_filename %}
+                    <img class="job-drawing-preview" src="{{ url_for('static', filename=job.drawing_filename) }}" alt="{{ job.name }} drawing">
+                    <p><a class="table-link" href="{{ url_for('static', filename=job.drawing_filename) }}" download="{{ job.drawing_original_filename or 'drawing' }}">Download drawing</a></p>
+                {% endif %}
+                {% if job.model_filename %}
+                    <p><a class="table-link" href="{{ url_for('static', filename=job.model_filename) }}" download="{{ job.model_original_filename or 'model' }}">Download model</a></p>
+                {% endif %}
+                <form class="danger-zone" method="post" action="{{ url_for('delete_job', job_id=job.id) }}"
+                      onsubmit="return confirm('Delete job {{ job.name|e }}? This cannot be undone.');">
+                    <button type="submit" class="small-button danger">Delete job</button>
+                    <span class="muted small">Only when nothing is linked. Otherwise set it to Cancelled.</span>
+                </form>
+            </details>
+        </article>
+    </aside>
+</div>
+{% endblock %}

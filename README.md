@@ -4,10 +4,15 @@ OpenBooks is a local-first Windows accounting and job tracking app for a fabrica
 
 ## Features
 
+- **Technician workflow, one page per job.** Start a job (customer, job and ticket in one form), then from the job page: make a quote in one click, log the real work (labor hours, parts and notes, each with a photo), and build the invoice from accepted quotes and unbilled work. Billed work is marked so it is never charged twice; deleting a draft invoice frees it again. A printable job summary pulls it all together.
+- Work logs on tickets too; "Make this a job" turns a ticket into a job and brings its work along
+- Photos on individual quote and invoice line items, carried from quote to invoice and shown on prints
+- Job defaults in Settings > Company: labor rate, sales tax rate and payment terms
 - Dashboard with money owed to you (AR), money you owe (AP), revenue and active jobs
 - Customers with billing addresses and a page per customer
 - Jobs with estimates, linked bills and expenses, and cost and profit per job
 - Quotes and invoices with line items and sales tax; convert a quote to an invoice
+- Modern look with quick color themes in Settings > Appearance
 - Status that follows payments and due dates (Paid, Partially Paid, Overdue)
 - Bills, payments and direct income and expenses, all editable
 - Tickets for service work

@@ -1,0 +1,91 @@
+{% extends "print_base.html" %}
+{% block title %}Job summary - {{ job.name }}{% endblock %}
+{% block content %}
+<header class="print-header">
+    <div>
+        {% if company.logo_filename %}<img class="print-logo" src="{{ url_for('static', filename=company.logo_filename) }}" alt="{{ company.company_name }} logo">{% endif %}
+        <h1>{{ company.company_name }}</h1>
+        <p>{{ company.phone or "" }}{% if company.email %} &middot; {{ company.email }}{% endif %}</p>
+    </div>
+    <div class="print-meta">
+        <p class="eyebrow">Job summary</p>
+        <h2>{{ job.name }}</h2>
+        <p>Status: {{ job.status }}</p>
+        {% if job.due_date %}<p>Due: {{ job.due_date }}</p>{% endif %}
+        <p>Printed: {{ today }}</p>
+    </div>
+</header>
+
+<section class="print-addresses">
+    <div>
+        <p class="eyebrow">Customer</p>
+        <h3>{{ job.customer.name }}</h3>
+        {% if job.customer.address_line_1 %}<p>{{ job.customer.address_line_1 }}{% if job.customer.city %}, {{ job.customer.city }}{% endif %}{% if job.customer.state %}, {{ job.customer.state }}{% endif %} {{ job.customer.postal_code or "" }}</p>{% endif %}
+        <p>{{ job.customer.phone or "" }}{% if job.customer.email %} &middot; {{ job.customer.email }}{% endif %}</p>
+    </div>
+    <div>
+        <p class="eyebrow">Job</p>
+        {% if job.department %}<p>Department: {{ job.department.name }}</p>{% endif %}
+        {% for ticket in job.tickets %}
+            <p>Ticket {{ ticket.ticket_number }}: {{ ticket.subject }}{% if ticket.vehicle_make or ticket.vehicle_model %} ({{ ticket.vehicle_year or "" }} {{ ticket.vehicle_make or "" }} {{ ticket.vehicle_model or "" }}{% if ticket.vehicle_vin %}, VIN {{ ticket.vehicle_vin }}{% endif %}{% if ticket.vehicle_mileage %}, {{ ticket.vehicle_mileage }} mi{% endif %}){% endif %}</p>
+        {% endfor %}
+        {% if job.description %}<p>{{ job.description }}</p>{% endif %}
+    </div>
+</section>
+
+{% if job.quotes %}
+    <section class="print-section">
+        <h3>Quotes</h3>
+        <table class="print-table">
+            <tr><th>Quote</th><th>Status</th><th>Issued</th><th>Total</th></tr>
+            {% for quote in job.quotes %}
+                <tr><td>{{ quote.quote_number }}</td><td>{{ quote.status }}</td><td>{{ quote.issue_date }}</td><td>{{ (line_subtotal(quote) + sales_tax(quote))|currency }}</td></tr>
+            {% endfor %}
+        </table>
+    </section>
+{% endif %}
+
+<section class="print-section">
+    <h3>Work performed</h3>
+    <table class="print-table work-table">
+        <tr><th>Work</th><th>Hrs/Qty</th><th>Rate</th><th>Amount</th></tr>
+        {% for entry in job.work_entries %}
+            <tr>
+                <td>
+                    <span class="print-small">{{ entry.entry_date }} &middot; {{ entry.kind }}{% if entry.technician %} &middot; {{ entry.technician }}{% endif %}{% if entry.invoice %} &middot; {{ entry.invoice.invoice_number }}{% endif %}</span><br>
+                    {{ entry.description }}
+                    {% if entry.image_filename %}<br><img class="print-line-photo" src="{{ url_for('static', filename=entry.image_filename) }}" alt="">{% endif %}
+                </td>
+                <td>{% if entry.kind != 'Note' %}{{ entry.quantity }}{% endif %}</td>
+                <td>{% if entry.kind != 'Note' %}{{ entry.unit_price|currency }}{% endif %}</td>
+                <td>{% if entry.kind != 'Note' and entry.billable %}{{ entry.amount|currency }}{% endif %}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="4">No work logged.</td></tr>
+        {% endfor %}
+    </table>
+</section>
+
+<section class="print-section">
+    <h3>Invoices and payments</h3>
+    <table class="print-table">
+        <tr><th>Invoice</th><th>Status</th><th>Total</th><th>Open</th></tr>
+        {% for invoice in job.invoices %}
+            <tr><td>{{ invoice.invoice_number }} ({{ invoice.issue_date }}){% for p in invoice.payments %}<br><span class="print-small">Paid {{ p.amount|currency }} on {{ p.payment_date }}{% if p.method %} by {{ p.method }}{% endif %}</span>{% endfor %}</td>
+                <td>{{ invoice_status(invoice) }}</td><td>{{ invoice_total(invoice)|currency }}</td><td>{{ invoice_balance(invoice)|currency }}</td></tr>
+        {% else %}
+            <tr><td colspan="4">Not invoiced yet.</td></tr>
+        {% endfor %}
+    </table>
+</section>
+
+<section class="print-section">
+    <h3>Job money</h3>
+    <table class="print-table">
+        <tr><td>Invoiced (before tax)</td><td></td><td></td><td>{{ costs.invoiced|currency }}</td></tr>
+        <tr><td>Received</td><td></td><td></td><td>{{ costs.received|currency }}</td></tr>
+        <tr><td>Costs (bills, expenses, other)</td><td></td><td></td><td>{{ costs.total_cost|currency }}</td></tr>
+        <tr><td><strong>Profit</strong></td><td></td><td></td><td><strong>{{ costs.profit|currency }}</strong></td></tr>
+    </table>
+</section>
+{% endblock %}

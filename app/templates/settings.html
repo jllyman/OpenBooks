@@ -66,6 +66,13 @@
                         <label>ZIP<input name="postal_code" value="{{ company.postal_code or '' }}"></label>
                     </div>
                     <label>Notes<textarea name="notes" rows="4">{{ company.notes or "" }}</textarea></label>
+                    <h4>Job defaults</h4>
+                    <div class="form-grid">
+                        <label>Labor rate per hour<span class="money-field"><span>$</span><input name="default_labor_rate" type="number" step="0.01" min="0" value="{{ company.default_labor_rate or 0 }}"></span></label>
+                        <label>Sales tax rate<span class="money-field"><input name="default_tax_rate" type="number" step="0.001" min="0" max="100" value="{{ company.default_tax_rate or 0 }}"><span>%</span></span></label>
+                        <label>Payment due in (days)<input name="default_payment_days" type="number" min="0" max="365" value="{{ company.default_payment_days or 30 }}"></label>
+                    </div>
+                    <p class="muted small">Used to fill in new quotes, invoices and labor entries. You can still change them on each one.</p>
                     <button type="submit">Save company settings</button>
                 </form>
             </article>
@@ -249,6 +256,29 @@
             <article class="panel form-panel">
                 <h3>Appearance</h3>
                 <form method="post" action="{{ url_for('update_appearance_settings') }}">
+                    <div class="theme-presets">
+                        <span class="muted small">Quick themes (fills in the colors below, then Save):</span>
+                        {% set presets = {
+                            "Modern": ["#f5f7fb", "#ffffff", "#101828", "#667085", "#e4e7ec", "#2563eb", "#0e9384", "#b54708"],
+                            "Indigo": ["#f4f5fa", "#ffffff", "#111827", "#6b7280", "#e5e7eb", "#4f46e5", "#0d9488", "#b45309"],
+                            "Workshop": ["#f6f5f3", "#ffffff", "#1c1917", "#78716c", "#e7e5e4", "#ea580c", "#0f766e", "#b45309"],
+                            "Forest": ["#f3f6f4", "#ffffff", "#0f1f17", "#5f6f66", "#dfe7e2", "#15803d", "#0e7490", "#b45309"],
+                        } %}
+                        {% for name, colors in presets.items() %}
+                            <button type="button" class="theme-chip secondary" data-theme-colors="{{ colors|join(',') }}">
+                                <span class="theme-dots">{% for color in colors[:1] + colors[5:7] %}<i style="background: {{ color }}"></i>{% endfor %}</span>{{ name }}
+                            </button>
+                        {% endfor %}
+                    </div>
+                    <script>
+                        document.querySelectorAll("[data-theme-colors]").forEach((chip) => chip.addEventListener("click", () => {
+                            const names = ["theme_background", "theme_paper", "theme_ink", "theme_muted", "theme_line", "theme_accent", "theme_accent_2", "theme_warn"];
+                            chip.dataset.themeColors.split(",").forEach((value, i) => {
+                                const input = chip.form.querySelector(`[name="${names[i]}"]`);
+                                if (input) input.value = value;
+                            });
+                        }));
+                    </script>
                     <div class="swatch-grid">
                         <label>Background<input name="theme_background" type="color" value="{{ appearance.theme_background }}"></label>
                         <label>Cards<input name="theme_paper" type="color" value="{{ appearance.theme_paper }}"></label>

@@ -62,7 +62,7 @@
     <tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Total</th></tr>
     {% for item in invoice.line_items %}
         <tr>
-            <td>{{ item.description }}</td>
+            <td>{{ item.description }}{% if item.image_filename %}<br><img class="print-line-photo" src="{{ url_for('static', filename=item.image_filename) }}" alt="">{% endif %}</td>
             <td>{{ item.quantity }}</td>
             <td>{{ item.unit_price|currency }}</td>
             <td>{{ (item.quantity * item.unit_price)|currency }}</td>
@@ -74,6 +74,17 @@
     <tr><td colspan="3">Paid</td><td>{{ invoice_paid(invoice)|currency }}</td></tr>
     <tr><td colspan="3"><strong>Open balance</strong></td><td><strong>{{ invoice_balance(invoice)|currency }}</strong></td></tr>
 </table>
+
+{% if invoice.work_entries %}
+    <section class="print-section">
+        <h3>Work performed</h3>
+        <ul class="print-work-list">
+            {% for entry in invoice.work_entries %}
+                <li><span class="print-small">{{ entry.entry_date }}{% if entry.technician %} &middot; {{ entry.technician }}{% endif %}</span> {{ entry.description }}{% if entry.image_filename and entry.kind == 'Note' %}<br><img class="print-line-photo" src="{{ url_for('static', filename=entry.image_filename) }}" alt="">{% endif %}</li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}
 
 {% if invoice.notes %}
     <section class="print-section"><h3>Notes</h3><p>{{ invoice.notes }}</p></section>

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+    <div><p class="eyebrow">New work</p><h2>Start a job</h2></div>
+    <div class="page-actions"><a class="text-link" href="{{ url_for('jobs') }}">All jobs</a></div>
+</section>
+
+<form class="start-flow" method="post" action="{{ url_for('create_started_job') }}">
+    <article class="panel flow-card">
+        <div class="flow-number">1</div>
+        <div>
+            <h3>Customer</h3>
+            <div class="segmented wide" role="radiogroup">
+                <label><input type="radio" name="customer_mode" value="existing" {% if customers %}checked{% endif %} data-customer-mode>Existing customer</label>
+                <label><input type="radio" name="customer_mode" value="new" {% if not customers %}checked{% endif %} data-customer-mode>New customer</label>
+            </div>
+            <div data-customer-panel="existing">
+                <label>Customer
+                    <select name="customer_id">
+                        {% for customer in customers %}
+                            <option value="{{ customer.id }}" {% if customer.id == selected_customer_id %}selected{% endif %}>{{ customer.name }}{% if customer.phone %} &middot; {{ customer.phone }}{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+            <div data-customer-panel="new">
+                <div class="form-grid two">
+                    <label>Name<input name="new_customer_name" placeholder="Person or business"></label>
+                    <label>Phone<input name="new_customer_phone" type="tel"></label>
+                </div>
+                <label>Email<input name="new_customer_email" type="email"></label>
+                <label>Address<input name="new_customer_address"></label>
+                <div class="form-grid">
+                    <label>City<input name="new_customer_city"></label>
+                    <label>State<input name="new_customer_state"></label>
+                    <label>ZIP<input name="new_customer_postal_code"></label>
+                </div>
+            </div>
+        </div>
+    </article>
+
+    <article class="panel flow-card">
+        <div class="flow-number">2</div>
+        <div>
+            <h3>The job</h3>
+            <label>What needs doing<input name="job_name" placeholder="e.g. Brake job, front axle" required></label>
+            <label>Details<textarea name="job_description" rows="3" placeholder="Customer's description of the problem"></textarea></label>
+            <div class="form-grid two">
+                <label>Department
+                    <select name="department_id">
+                        <option value="">-</option>
+                        {% for department in departments %}<option value="{{ department.id }}">{{ department.name }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label>Due<input name="due_date" type="date"></label>
+            </div>
+        </div>
+    </article>
+
+    <article class="panel flow-card">
+        <div class="flow-number">3</div>
+        <div>
+            <h3>Ticket <span class="muted small">(optional)</span></h3>
+            <label class="check-row"><input type="checkbox" name="create_ticket" value="1" checked data-ticket-toggle> Open a service ticket for this job</label>
+            <div data-ticket-panel>
+                <div class="form-grid">
+                    <label>Type
+                        <select name="ticket_type_id" data-ticket-type>
+                            {% for tt in ticket_types %}<option value="{{ tt.id }}" data-type-name="{{ tt.name|lower }}">{{ tt.name }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label>Priority
+                        <select name="priority">{% for p in ["Normal", "High", "Urgent", "Low"] %}<option>{{ p }}</option>{% endfor %}</select>
+                    </label>
+                    <label>Assigned to<input name="assigned_to" value="{{ default_technician }}" list="start-technicians"></label>
+                </div>
+                <datalist id="start-technicians">{% for name in technicians %}<option value="{{ name }}">{% endfor %}</datalist>
+                <fieldset class="typed-ticket-section" data-ticket-kind="automotive">
+                    <legend>Vehicle</legend>
+                    <div class="ticket-detail-grid">
+                        <label>Year<input name="vehicle_year"></label>
+                        <label>Make<input name="vehicle_make"></label>
+                        <label>Model<input name="vehicle_model"></label>
+                        <label>VIN<input name="vehicle_vin"></label>
+                        <label>Plate<input name="vehicle_plate"></label>
+                        <label>Mileage<input name="vehicle_mileage"></label>
+                    </div>
+                </fieldset>
+                <fieldset class="typed-ticket-section" data-ticket-kind="it">
+                    <legend>IT asset</legend>
+                    <div class="ticket-detail-grid">
+                        <label>Asset tag<input name="it_asset_tag"></label>
+                        <label>Device type<input name="it_device_type"></label>
+                        <label>System<input name="it_system"></label>
+                        <label>Location<input name="it_location"></label>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+    </article>
+
+    <div class="flow-submit">
+        <button type="submit" class="big-button">Start job<span class="icon icon-arrow-right"></span></button>
+        <p class="muted small">Next you'll land on the job page, where you quote it, log the work and build the invoice.</p>
+    </div>
+</form>
+{% endblock %}

@@ -24,6 +24,8 @@ from .database import (
     Job,
     Payment,
     Quote,
+    QuoteLineItem,
+    WorkEntry,
     WorkImage,
     bill_balance,
     bill_counts,
@@ -97,10 +99,33 @@ def delete_upload(filename: str | None, still_used: bool = False) -> None:
         path.unlink()
 
 
+def upload_in_use(session, filename: str) -> bool:
+    """True if any record still points at this uploaded file. Quotes, invoices
+    and work entries can share one photo (converting copies the reference)."""
+    for column in (WorkImage.filename, QuoteLineItem.image_filename, InvoiceLineItem.image_filename, WorkEntry.image_filename):
+        if session.query(column).filter(column == filename).first() is not None:
+            return True
+    return False
+
+
 def remove_work_images(session, images: list[WorkImage]) -> None:
+    """Delete the records' files after the records themselves are gone."""
+    names = [image.filename for image in images]
     for image in list(images):
-        shared = session.query(WorkImage).filter(WorkImage.filename == image.filename, WorkImage.id != image.id).count() > 0
-        delete_upload(image.filename, still_used=shared)
+        session.delete(image)
+    session.flush()
+    for name in names:
+        delete_upload(name, still_used=upload_in_use(session, name))
+
+
+def line_images(document) -> list[str]:
+    return [item.image_filename for item in document.line_items if item.image_filename]
+
+
+def delete_unused(session, names) -> None:
+    session.flush()
+    for name in set(names):
+        delete_upload(name, still_used=upload_in_use(session, name))
 
 
 # ---------------------------------------------------------------- backups
@@ -207,9 +232,9 @@ def register_record_routes(app):
             job = session.get(Job, job_id)
             if job is None:
                 return redirect(url_for("jobs"))
-            linked = len(job.quotes) + len(job.invoices) + len(job.tickets) + len(job.bills) + len(job.cash_transactions)
+            linked = len(job.quotes) + len(job.invoices) + len(job.tickets) + len(job.bills) + len(job.cash_transactions) + len(job.work_entries)
             if linked:
-                flash(f"This job is linked to {linked} quotes, invoices, tickets, bills or expenses, so it can't be deleted. Set it to Cancelled instead.")
+                flash(f"This job is linked to {linked} quotes, invoices, tickets, work entries, bills or expenses, so it can't be deleted. Set it to Cancelled instead.")
                 return redirect(url_for("edit_job", job_id=job_id))
             delete_upload(job.drawing_filename)
             delete_upload(job.model_filename)
@@ -229,8 +254,12 @@ def register_record_routes(app):
             if quote is None:
                 return redirect(url_for("quotes"))
             number = quote.quote_number
+            photos = line_images(quote)
+            for invoice in session.query(Invoice).filter(Invoice.quote_id == quote.id):
+                invoice.quote_id = None
             remove_work_images(session, quote.images)
             session.delete(quote)
+            delete_unused(session, photos)
         flash(f"Quote {number} deleted.")
         return redirect(url_for("quotes"))
 
@@ -241,21 +270,26 @@ def register_record_routes(app):
             if quote is None:
                 flash("Quote not found.")
                 return redirect(url_for("quotes"))
+            from .database import get_company_settings
+
             today = date.today()
+            days = get_company_settings(session).default_payment_days or 30
             invoice = Invoice(
+                quote_id=quote.id,
                 customer_id=quote.customer_id,
                 department_id=quote.department_id,
                 job_id=quote.job_id,
                 invoice_number=next_invoice_number(session),
                 issue_date=today,
-                due_date=today + timedelta(days=30),
+                due_date=today + timedelta(days=days),
                 status="Draft",
                 tax_rate=quote.tax_rate or 0,
                 notes=quote.notes,
             )
             for item in quote.line_items:
                 invoice.line_items.append(
-                    InvoiceLineItem(description=item.description, quantity=item.quantity, unit_price=item.unit_price)
+                    InvoiceLineItem(description=item.description, quantity=item.quantity, unit_price=item.unit_price,
+                                    image_filename=item.image_filename)
                 )
             for image in quote.images:
                 invoice.images.append(
@@ -280,8 +314,12 @@ def register_record_routes(app):
                 flash("Only draft invoices with no payments can be deleted. Set this one to Void instead, so your records stay complete.")
                 return redirect(url_for("edit_invoice", invoice_id=invoice_id))
             number = invoice.invoice_number
+            photos = line_images(invoice)
+            for entry in list(invoice.work_entries):
+                entry.invoice_id = None  # the work can be billed again
             remove_work_images(session, invoice.images)
             session.delete(invoice)
+            delete_unused(session, photos)
         flash(f"Invoice {number} deleted.")
         return redirect(url_for("invoices"))
 

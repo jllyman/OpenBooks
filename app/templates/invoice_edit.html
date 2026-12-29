@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import line_items, status_pill, kind_icon with context %}
 {% block content %}
 <section class="page-head">
     <div>
@@ -7,7 +8,8 @@
     </div>
     <div class="page-actions">
         <a class="text-link" href="{{ url_for('print_invoice', invoice_id=invoice.id) }}" target="_blank">Print invoice</a>
-        <a class="text-link" href="{{ url_for('invoices') }}">Back to invoices</a>
+        {% if invoice.job %}<a class="button-link secondary" href="{{ url_for('edit_job', job_id=invoice.job.id) }}">Back to job</a>{% endif %}
+        <a class="text-link" href="{{ url_for('invoices') }}">All invoices</a>
     </div>
 </section>
 
@@ -50,23 +52,8 @@
             </label>
             <p class="helper">Paid, Partially Paid and Overdue are worked out from recorded payments and the due date. Choose Paid only for an invoice settled outside OpenBooks.</p>
             <label>Sales tax rate<span class="money-field"><input name="tax_rate" type="number" step="0.001" min="0" max="100" value="{{ invoice.tax_rate or 0 }}"><span>%</span></span></label>
-            <div class="line-items">
-                <h4>Line items</h4>
-                {% for item in invoice.line_items %}
-                    <div class="line-row">
-                        <label>Description<input name="item_description" value="{{ item.description }}"></label>
-                        <label>Qty<input name="item_quantity" type="number" step="0.01" value="{{ item.quantity }}"></label>
-                        <label>Unit price<span class="money-field"><span>$</span><input name="item_unit_price" type="number" step="0.01" value="{{ item.unit_price }}"></span></label>
-                    </div>
-                {% endfor %}
-                {% for _ in range(3) %}
-                    <div class="line-row">
-                        <label>Description<input name="item_description"></label>
-                        <label>Qty<input name="item_quantity" type="number" step="0.01" value="1.00"></label>
-                        <label>Unit price<span class="money-field"><span>$</span><input name="item_unit_price" type="number" step="0.01" value="0.00"></span></label>
-                    </div>
-                {% endfor %}
-            </div>
+            <h4>Line items</h4>
+            {{ line_items(invoice.line_items, blank_rows=0 if invoice.line_items else 1, tax_rate=invoice.tax_rate) }}
             <label>Notes<textarea name="notes" rows="4">{{ invoice.notes or "" }}</textarea></label>
             <label>Add work images<input name="work_images" type="file" accept="image/*" multiple></label>
             <button type="submit">Save invoice changes</button>
@@ -89,7 +76,7 @@
             {% set shown = invoice_status(invoice) %}<tr><th>Status</th><td><span class="status-pill status-{{ shown|lower|replace(' ', '-') }}">{{ shown }}</span></td></tr>
             <tr><th>Customer</th><td><a class="table-link" href="{{ url_for('customer_detail', customer_id=invoice.customer_id) }}">{{ invoice.customer.name }}</a></td></tr>
             <tr><th>Department</th><td>{{ invoice.department.name if invoice.department else "-" }}</td></tr>
-            <tr><th>Job</th><td>{{ invoice.job.name if invoice.job else "-" }}</td></tr>
+            <tr><th>Job</th><td>{% if invoice.job %}<a class="table-link" href="{{ url_for('edit_job', job_id=invoice.job.id) }}">{{ invoice.job.name }}</a>{% else %}-{% endif %}</td></tr>
         </table>
         {% if invoice.status == "Paid" and invoice_paid(invoice) < invoice_total(invoice) %}
             <p class="helper">Marked Paid without a recorded payment for the full amount. Record the payment on the Payments page so cash-basis reports count it in the right year.</p>
@@ -118,6 +105,13 @@
             {% endfor %}
         </table>
 
+        {% if invoice.work_entries %}
+            <h3>Work reported on this invoice</h3>
+            <ul class="plain-list">
+                {% for entry in invoice.work_entries %}<li>{{ kind_icon(entry.kind) }} <span class="muted small">{{ entry.entry_date }}{% if entry.technician %} &middot; {{ entry.technician }}{% endif %}</span> {{ entry.description }}</li>{% endfor %}
+            </ul>
+            <p class="muted small">These print under "Work performed". Deleting this draft frees them to bill again.</p>
+        {% endif %}
         <h3>Work images</h3>
         <div class="image-grid">
             {% for image in invoice.images %}

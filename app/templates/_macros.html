@@ -1,0 +1,115 @@
+{# Shared pieces for the technician workflow. #}
+
+{% macro line_row(item) %}
+    {% set photo = item.image_filename if item else "" %}
+    <div class="line-row" data-line-row>
+        <input name="item_description" value="{{ item.description if item else '' }}" placeholder="Work, part or service" aria-label="Description">
+        <input name="item_quantity" type="number" step="0.01" value="{{ item.quantity if item else '1.00' }}" aria-label="Quantity">
+        <span class="money-field"><span>$</span><input name="item_unit_price" type="number" step="0.01" value="{{ item.unit_price if item else '0.00' }}" aria-label="Unit price"></span>
+        <span class="line-amount" data-line-amount>$0.00</span>
+        <input type="hidden" name="item_image" value="{{ photo or '' }}" data-line-image>
+        <span class="line-photo {% if photo %}has-photo{% endif %}">
+            <label class="line-photo-pick" title="Add a photo to this line">
+                <img data-line-preview {% if photo %}src="{{ url_for('static', filename=photo) }}"{% else %}hidden{% endif %} alt="Line photo">
+                <span class="icon icon-camera" {% if photo %}hidden{% endif %}></span>
+                <input type="file" accept="image/*" data-line-photo hidden>
+            </label>
+            <button type="button" class="photo-clear" data-clear-photo title="Remove photo" {% if not photo %}hidden{% endif %}>&times;</button>
+        </span>
+        <button type="button" class="icon-button" data-remove-line title="Remove line"><span class="icon icon-x"></span></button>
+    </div>
+{% endmacro %}
+
+{% macro line_items(items, blank_rows=1, tax_rate=0) %}
+    <div class="line-items" data-line-items data-tax-rate="{{ tax_rate or 0 }}">
+        <div class="line-head"><span>Description</span><span>Qty</span><span>Unit price</span><span>Amount</span><span>Photo</span><span></span></div>
+        {% for item in items %}{{ line_row(item) }}{% endfor %}
+        {% for _ in range(blank_rows) %}{{ line_row(none) }}{% endfor %}
+        <template data-line-template>{{ line_row(none) }}</template>
+        <div class="line-footer">
+            <button type="button" class="ghost-button" data-add-line><span class="icon icon-plus"></span>Add line</button>
+            <span class="line-total">Subtotal <strong data-line-subtotal>$0.00</strong></span>
+        </div>
+    </div>
+{% endmacro %}
+
+{% macro kind_icon(kind) -%}
+    <span class="icon {% if kind == 'Labor' %}icon-clock{% elif kind == 'Part' %}icon-box{% else %}icon-note{% endif %}"></span>
+{%- endmacro %}
+
+{% macro work_form(job=none, ticket=none, tickets=[], next_url="", technicians=[], default_technician="", work_kinds=[], labor_rate=0) %}
+    <form class="work-form" method="post" action="{{ url_for('create_work_entry') }}" enctype="multipart/form-data" data-work-form data-labor-rate="{{ labor_rate }}">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        {% if ticket %}<input type="hidden" name="ticket_id" value="{{ ticket.id }}">{% endif %}
+        {% if job %}<input type="hidden" name="job_id" value="{{ job.id }}">{% endif %}
+        <div class="segmented" role="radiogroup" aria-label="Entry type">
+            {% for kind in work_kinds %}
+                <label><input type="radio" name="kind" value="{{ kind }}" {% if loop.first %}checked{% endif %}>{{ kind_icon(kind) }}{{ kind }}</label>
+            {% endfor %}
+        </div>
+        <textarea name="description" rows="2" placeholder="What was done, found or used..." required></textarea>
+        <div class="work-form-grid">
+            <label data-money-field><span data-qty-label>Hours</span><input name="quantity" type="number" step="0.01" min="0" value="1.00"></label>
+            <label data-money-field><span data-price-label>Rate</span><span class="money-field"><span>$</span><input name="unit_price" type="number" step="0.01" min="0" value="{{ labor_rate }}"></span></label>
+            <label>Date<input name="entry_date" type="date" value="{{ today }}"></label>
+            <label>Technician<input name="technician" value="{{ default_technician }}" list="technician-list"></label>
+            {% if tickets %}
+                <label>Ticket
+                    <select name="ticket_id">
+                        <option value="">Job only</option>
+                        {% for t in tickets %}<option value="{{ t.id }}">{{ t.ticket_number }} {{ t.subject }}</option>{% endfor %}
+                    </select>
+                </label>
+            {% endif %}
+        </div>
+        <div class="work-form-actions">
+            <label class="file-chip"><span class="icon icon-camera"></span><span data-file-name>Add photo</span><input type="file" name="photo" accept="image/*" hidden></label>
+            <label class="check-row" data-money-field><input type="hidden" name="billable" value="no"><input type="checkbox" name="billable" value="yes" checked>Bill it</label>
+            <button type="submit"><span class="icon icon-plus"></span>Log it</button>
+        </div>
+        <datalist id="technician-list">{% for name in technicians %}<option value="{{ name }}">{% endfor %}</datalist>
+    </form>
+{% endmacro %}
+
+{% macro work_timeline(entries, next_url="", show_ticket=true) %}
+    <ol class="timeline">
+        {% for entry in entries|reverse %}
+            {% set billed = not unbilled(entry) %}
+            <li class="timeline-item kind-{{ entry.kind|lower }}">
+                <span class="timeline-dot">{{ kind_icon(entry.kind) }}</span>
+                <div class="timeline-body">
+                    <div class="timeline-meta">
+                        <strong>{{ entry.kind }}</strong>
+                        <span>{{ entry.entry_date.strftime('%b %d, %Y') }}</span>
+                        {% if entry.technician %}<span>{{ entry.technician }}</span>{% endif %}
+                        {% if show_ticket and entry.ticket %}<a class="table-link" href="{{ url_for('edit_ticket', ticket_id=entry.ticket.id) }}">{{ entry.ticket.ticket_number }}</a>{% endif %}
+                        {% if billed %}
+                            <a class="badge badge-done" href="{{ url_for('edit_invoice', invoice_id=entry.invoice.id) }}">{% if entry.kind == 'Note' %}On{% else %}Billed on{% endif %} {{ entry.invoice.invoice_number }}</a>
+                        {% elif entry.kind != 'Note' and not entry.billable %}
+                            <span class="badge">Not billed</span>
+                        {% elif entry.kind != 'Note' %}
+                            <span class="badge badge-warn">To bill</span>
+                        {% endif %}
+                    </div>
+                    <p class="timeline-text">{{ entry.description }}</p>
+                    {% if entry.kind != 'Note' %}
+                        <p class="timeline-money">
+                            {% if entry.kind == 'Labor' %}{{ entry.quantity }} h &times; {{ entry.unit_price|currency }}{% else %}{{ entry.quantity }} &times; {{ entry.unit_price|currency }}{% endif %}
+                            {% if entry.billable %}<strong>{{ (entry.quantity * entry.unit_price)|currency }}</strong>{% endif %}
+                        </p>
+                    {% endif %}
+                    {% if entry.image_filename %}
+                        <a href="{{ url_for('static', filename=entry.image_filename) }}" target="_blank"><img class="timeline-photo" src="{{ url_for('static', filename=entry.image_filename) }}" alt="Work photo"></a>
+                    {% endif %}
+                </div>
+                <a class="timeline-edit" href="{{ url_for('edit_work_entry', entry_id=entry.id, next=next_url) }}">Edit</a>
+            </li>
+        {% else %}
+            <li class="empty-state">Nothing logged yet. Log labor, parts and notes as you work; they build the invoice later.</li>
+        {% endfor %}
+    </ol>
+{% endmacro %}
+
+{% macro status_pill(text) -%}
+    <span class="status-pill status-{{ text|lower|replace(' ', '-') }}">{{ text }}</span>
+{%- endmacro %}

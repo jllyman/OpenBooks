@@ -3,7 +3,8 @@
 <section class="page-head">
     <div><p class="eyebrow">Customer</p><h2>{{ customer.name }}</h2></div>
     <div class="page-actions">
-        <a class="text-link" href="{{ url_for('customers') }}">Back to customers</a>
+        <a class="button-link" href="{{ url_for('start_job', customer_id=customer.id) }}"><span class="icon icon-plus"></span>Start a job</a>
+        <a class="text-link" href="{{ url_for('customers') }}">All customers</a>
     </div>
 </section>
 

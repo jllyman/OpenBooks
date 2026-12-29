@@ -11,6 +11,7 @@ from werkzeug.datastructures import FileStorage
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+from .workflow import apply_line_items, sync_ticket_work, workspace_context
 from .database import (
     BILL_STATUS_CHOICES,
     INVOICE_STATUS_CHOICES,
@@ -86,14 +87,14 @@ ALLOWED_JOB_FILE_EXTENSIONS = {
     ".webp",
 }
 DEFAULT_APPEARANCE = {
-    "theme_background": "#f7f8fa",
+    "theme_background": "#f5f7fb",
     "theme_paper": "#ffffff",
-    "theme_ink": "#1f2933",
-    "theme_muted": "#64748b",
-    "theme_line": "#d9e0e8",
+    "theme_ink": "#101828",
+    "theme_muted": "#667085",
+    "theme_line": "#e4e7ec",
     "theme_accent": "#2563eb",
-    "theme_accent_2": "#0f766e",
-    "theme_warn": "#b45309",
+    "theme_accent_2": "#0e9384",
+    "theme_warn": "#b54708",
     "app_font": "system",
     "app_density": "compact",
     "app_nav_layout": "top",
@@ -211,9 +212,26 @@ def clean_ticket_choice(value: str | None, choices: list[str], fallback: str) ->
 
 
 def tax_rate_from_form() -> Decimal:
+    return tax_rate_from_form_named("tax_rate")
+
+
+def workspace_context_for_ticket(session, ticket) -> dict:
+    from .workflow import WORK_ENTRY_KINDS, default_technician, technician_names, unbilled
+
+    company = get_company_settings(session)
+    return {
+        "technicians": technician_names(session),
+        "default_technician": default_technician(),
+        "work_kinds": WORK_ENTRY_KINDS,
+        "labor_rate": money(company.default_labor_rate),
+        "unbilled": unbilled,
+    }
+
+
+def tax_rate_from_form_named(name: str) -> Decimal:
     """Sales tax percent from the form, kept between 0 and 100."""
     try:
-        rate = Decimal(str(request.form.get("tax_rate") or "0")).quantize(Decimal("0.001"))
+        rate = Decimal(str(request.form.get(name) or "0")).quantize(Decimal("0.001"))
     except ArithmeticError:
         rate = Decimal("0")
     return max(Decimal("0"), min(rate, Decimal("100")))
@@ -699,8 +717,10 @@ def assign_job_contractors(session, job: Job) -> None:
 def register_routes(app):
     from .records import register_record_routes
     from .updater import register_update_routes
+    from .workflow import register_workflow_routes
 
     register_record_routes(app)
+    register_workflow_routes(app)
     register_update_routes(app)
     app.jinja_env.globals.update(
         invoice_status=invoice_status,
@@ -885,6 +905,12 @@ def register_routes(app):
             company.state = request.form.get("state", "").strip() or None
             company.postal_code = request.form.get("postal_code", "").strip() or None
             company.notes = request.form.get("notes", "").strip() or None
+            company.default_labor_rate = money(request.form.get("default_labor_rate") or 0)
+            company.default_tax_rate = tax_rate_from_form_named("default_tax_rate")
+            try:
+                company.default_payment_days = max(0, min(365, int(request.form.get("default_payment_days") or 30)))
+            except ValueError:
+                company.default_payment_days = 30
 
             logo_filename = save_logo(request.files.get("logo"))
             if logo_filename:
@@ -1328,7 +1354,8 @@ def register_routes(app):
             contractors = session.query(Contractor).filter(Contractor.is_active.is_(True)).order_by(Contractor.name.asc()).all()
             detail_fields = job.department.job_fields if job.department else []
             return render_template(
-                "job_edit.html",
+                "job_workspace.html",
+                **workspace_context(session, job),
                 job=job,
                 customers=customers,
                 departments=departments,
@@ -1468,6 +1495,7 @@ def register_routes(app):
                 ticket_priorities=TICKET_PRIORITIES,
                 detail_fields=detail_fields,
                 detail_values=ticket_detail_value_map(ticket),
+                **workspace_context_for_ticket(session, ticket),
             )
 
     @app.post("/tickets/<int:ticket_id>")
@@ -1482,6 +1510,7 @@ def register_routes(app):
             ticket_type = apply_ticket_form(session, ticket)
             if ticket_type:
                 save_ticket_detail_values(ticket, list(ticket_type.fields))
+            sync_ticket_work(ticket)
 
         flash("Ticket updated.")
         return redirect(url_for("edit_ticket", ticket_id=ticket_id))
@@ -1526,18 +1555,9 @@ def register_routes(app):
                 notes=request.form.get("notes", "").strip() or None,
             )
 
-            for description, quantity, price in zip(descriptions, quantities, prices):
-                if description.strip():
-                    quote.line_items.append(
-                        QuoteLineItem(
-                            description=description.strip(),
-                            quantity=money(quantity),
-                            unit_price=money(price),
-                        )
-                    )
-
-            quote.images.extend(save_work_images(request.files.getlist("work_images")))
             session.add(quote)
+            apply_line_items(session, quote, QuoteLineItem)
+            quote.images.extend(save_work_images(request.files.getlist("work_images")))
         flash("Quote created.")
         return redirect(url_for("quotes"))
 
@@ -1596,17 +1616,7 @@ def register_routes(app):
             quote.status = request.form["status"]
             quote.tax_rate = tax_rate_from_form()
             quote.notes = request.form.get("notes", "").strip() or None
-            quote.line_items.clear()
-
-            for description, quantity, price in zip(descriptions, quantities, prices):
-                if description.strip():
-                    quote.line_items.append(
-                        QuoteLineItem(
-                            description=description.strip(),
-                            quantity=money(quantity),
-                            unit_price=money(price),
-                        )
-                    )
+            apply_line_items(session, quote, QuoteLineItem)
 
             quote.images.extend(save_work_images(request.files.getlist("work_images")))
 
@@ -1654,18 +1664,9 @@ def register_routes(app):
                 notes=request.form.get("notes", "").strip() or None,
             )
 
-            for description, quantity, price in zip(descriptions, quantities, prices):
-                if description.strip():
-                    invoice.line_items.append(
-                        InvoiceLineItem(
-                            description=description.strip(),
-                            quantity=money(quantity),
-                            unit_price=money(price),
-                        )
-                    )
-
-            invoice.images.extend(save_work_images(request.files.getlist("work_images")))
             session.add(invoice)
+            apply_line_items(session, invoice, InvoiceLineItem)
+            invoice.images.extend(save_work_images(request.files.getlist("work_images")))
         flash("Invoice created.")
         return redirect(url_for("invoices"))
 
@@ -1731,17 +1732,7 @@ def register_routes(app):
             invoice.status = clean_ticket_choice(request.form.get("status"), INVOICE_STATUS_CHOICES, "Draft")
             invoice.tax_rate = tax_rate_from_form()
             invoice.notes = request.form.get("notes", "").strip() or None
-            invoice.line_items.clear()
-
-            for description, quantity, price in zip(descriptions, quantities, prices):
-                if description.strip():
-                    invoice.line_items.append(
-                        InvoiceLineItem(
-                            description=description.strip(),
-                            quantity=money(quantity),
-                            unit_price=money(price),
-                        )
-                    )
+            apply_line_items(session, invoice, InvoiceLineItem)
 
             invoice.images.extend(save_work_images(request.files.getlist("work_images")))
 

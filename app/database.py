@@ -90,6 +90,9 @@ class CompanySettings(Base):
     app_nav_layout: Mapped[str | None] = mapped_column(String(40), default="top")
     app_content_width: Mapped[str | None] = mapped_column(String(40), default="full")
     app_corner_radius: Mapped[int | None] = mapped_column(default=6)
+    default_labor_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), default=0)
+    default_tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 3), default=0)  # percent
+    default_payment_days: Mapped[int | None] = mapped_column(default=30)
 
 
 class AppUser(Base):
@@ -216,6 +219,9 @@ class Job(Base):
     contractors: Mapped[list[Contractor]] = relationship(secondary=job_contractors, back_populates="jobs")
     bills: Mapped[list["Bill"]] = relationship(back_populates="job")
     cash_transactions: Mapped[list[CashTransaction]] = relationship(back_populates="job")
+    work_entries: Mapped[list["WorkEntry"]] = relationship(
+        back_populates="job", order_by="(WorkEntry.entry_date, WorkEntry.id)"
+    )
 
 
 class Ticket(Base):
@@ -257,6 +263,9 @@ class Ticket(Base):
     detail_values: Mapped[list["TicketDetailValue"]] = relationship(
         back_populates="ticket",
         cascade="all, delete-orphan",
+    )
+    work_entries: Mapped[list["WorkEntry"]] = relationship(
+        back_populates="ticket", order_by="(WorkEntry.entry_date, WorkEntry.id)"
     )
 
 
@@ -348,6 +357,8 @@ class QuoteLineItem(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=1)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
 
+    image_filename: Mapped[str | None] = mapped_column(String(240))
+
     quote: Mapped[Quote] = relationship(back_populates="line_items")
 
 
@@ -364,8 +375,13 @@ class Invoice(Base):
     status: Mapped[str] = mapped_column(String(40), default="Draft")
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(6, 3), default=0)  # percent
     notes: Mapped[str | None] = mapped_column(Text)
+    quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"))
 
     customer: Mapped[Customer] = relationship(back_populates="invoices")
+    source_quote: Mapped[Quote | None] = relationship(foreign_keys=[quote_id])
+    work_entries: Mapped[list["WorkEntry"]] = relationship(
+        back_populates="invoice", order_by="(WorkEntry.entry_date, WorkEntry.id)"
+    )
     department: Mapped[Department | None] = relationship(back_populates="invoices")
     job: Mapped[Job | None] = relationship(back_populates="invoices")
     line_items: Mapped[list["InvoiceLineItem"]] = relationship(
@@ -384,7 +400,47 @@ class InvoiceLineItem(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=1)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
 
+    image_filename: Mapped[str | None] = mapped_column(String(240))
+
     invoice: Mapped[Invoice] = relationship(back_populates="line_items")
+
+
+WORK_ENTRY_KINDS = ["Labor", "Part", "Note"]
+
+
+class WorkEntry(Base):
+    """One line of the work log: what a technician did, used or noted.
+
+    Labor (hours x rate) and Part (qty x price) entries can be billed. Once an
+    entry is put on an invoice, invoice_id points to it so it is never billed
+    twice. Notes are never billed but can be reported on the invoice.
+    The entry's job always follows its ticket's job.
+    """
+
+    __tablename__ = "work_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id"))
+    invoice_id: Mapped[int | None] = mapped_column(ForeignKey("invoices.id"))
+    entry_date: Mapped[date] = mapped_column(Date)
+    technician: Mapped[str | None] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(20), default="Note")
+    description: Mapped[str] = mapped_column(Text)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)  # hours for labor
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)  # rate for labor
+    billable: Mapped[bool] = mapped_column(default=True)
+    image_filename: Mapped[str | None] = mapped_column(String(240))
+
+    job: Mapped[Job | None] = relationship(back_populates="work_entries")
+    ticket: Mapped[Ticket | None] = relationship(back_populates="work_entries")
+    invoice: Mapped[Invoice | None] = relationship(back_populates="work_entries")
+
+    @property
+    def amount(self) -> Decimal:
+        if self.kind == "Note" or not self.billable:
+            return Decimal("0.00")
+        return money(Decimal(self.quantity or 0) * Decimal(self.unit_price or 0))
 
 
 class WorkImage(Base):
@@ -637,7 +693,14 @@ def ensure_schema_compatibility() -> None:
             "postal_code": "VARCHAR(20)",
         }
         new_columns = {
-            "invoices": {"tax_rate": "NUMERIC(6, 3) DEFAULT 0"},
+            "invoices": {"tax_rate": "NUMERIC(6, 3) DEFAULT 0", "quote_id": "INTEGER"},
+            "quote_line_items": {"image_filename": "VARCHAR(240)"},
+            "invoice_line_items": {"image_filename": "VARCHAR(240)"},
+            "company_settings": {
+                "default_labor_rate": "NUMERIC(12, 2) DEFAULT 0",
+                "default_tax_rate": "NUMERIC(6, 3) DEFAULT 0",
+                "default_payment_days": "INTEGER DEFAULT 30",
+            },
             "quotes": {"tax_rate": "NUMERIC(6, 3) DEFAULT 0"},
             "bills": {"job_id": "INTEGER"},
             "cash_transactions": {"job_id": "INTEGER"},

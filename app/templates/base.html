@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>OpenBooks</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
     <style>
         :root {
             --bg: {{ appearance.theme_background }};
@@ -72,6 +73,7 @@
                     </div>
                 </details>
             </nav>
+            <a class="start-button" href="{{ url_for('start_job') }}"><span class="icon icon-plus"></span>Start a job</a>
             {% if current_user %}
                 <form class="logout-form" method="post" action="{{ url_for('logout') }}">
                     <span>{{ current_user.display_name }}</span>
