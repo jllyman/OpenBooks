@@ -68,7 +68,7 @@ if ($LASTEXITCODE -ne 0) {
 
 # 4. Build
 Write-Host "Building the installer..."
-cmd /c build_installer.bat $Version
+& "$PSScriptRoot\build_installer.bat" $Version
 if ($LASTEXITCODE -ne 0) {
     Set-Content $versionFile -Value $originalVersionFile -Encoding utf8 -NoNewline
     Stop-Release "the build failed. Nothing was published."
