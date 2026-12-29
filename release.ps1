@@ -38,8 +38,8 @@ $branch = (git branch --show-current).Trim()
 if ($branch -ne "main") { Stop-Release "releases are made from the main branch (you are on $branch)" }
 if (git status --porcelain) { Stop-Release "there are uncommitted changes. Commit or undo them first." }
 $current = (& $python -c "from app.version import __version__; print(__version__)").Trim()
-$newer = (& $python -c "from app.version import version_tuple as v; print(v('$Version') > v('$current'))").Trim()
-if ($newer -ne "True") { Stop-Release "$Version is not newer than the current version $current" }
+$newer = (& $python -c "from app.version import version_tuple as v; print(v('$Version') >= v('$current'))").Trim()
+if ($newer -ne "True") { Stop-Release "$Version is older than the current version $current" }
 git fetch --tags --quiet origin
 if (git tag --list "v$Version") { Stop-Release "tag v$Version already exists" }
 
