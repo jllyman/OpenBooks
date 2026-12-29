@@ -3,10 +3,13 @@ rem Builds the OpenBooks Windows installer: dist\OpenBooks-Setup-<version>.exe
 rem Needs: the .venv (start_openbooks.bat makes it) and Inno Setup 6
 rem   (winget install JRSoftware.InnoSetup)
 rem Usage: build_installer.bat [version]     e.g. build_installer.bat 1.1.0
+rem   (normally leave it out: release.ps1 sets app\version.py)
 setlocal
 cd /d %~dp0
 set VERSION=%~1
-if "%VERSION%"=="" set VERSION=1.0.0
+rem With no version given, use the one in app\version.py
+if "%VERSION%"=="" for /f "usebackq delims=" %%v in (`.venv\Scripts\python.exe -c "from app.version import __version__; print(__version__)"`) do set VERSION=%%v
+if "%VERSION%"=="" set VERSION=0.0.0
 
 if not exist .venv\Scripts\python.exe (
     py -m venv .venv || goto :fail

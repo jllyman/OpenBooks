@@ -48,6 +48,14 @@ Name: "{autodesktop}\OpenBooks"; Filename: "{app}\OpenBooks.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\OpenBooks.exe"; Description: "{cm:LaunchProgram,OpenBooks}"; Flags: nowait postinstall skipifsilent
+; In-app updates run Setup silently with /UPDATE=1: reopen OpenBooks afterwards.
+Filename: "{app}\OpenBooks.exe"; Flags: nowait runasoriginaluser; Check: IsInAppUpdate
+
+[Code]
+function IsInAppUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
 
 [Messages]
 FinishedLabel=OpenBooks is installed.%n%nYour company data is kept in your user folder (AppData\Local\OpenBooks), so it stays put when you update or uninstall OpenBooks.

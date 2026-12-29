@@ -698,8 +698,10 @@ def assign_job_contractors(session, job: Job) -> None:
 
 def register_routes(app):
     from .records import register_record_routes
+    from .updater import register_update_routes
 
     register_record_routes(app)
+    register_update_routes(app)
     app.jinja_env.globals.update(
         invoice_status=invoice_status,
         invoice_balance=invoice_balance,

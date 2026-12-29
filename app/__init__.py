@@ -6,6 +6,7 @@ from secrets import token_hex
 from flask import Flask, send_from_directory
 
 from .database import init_db
+from .version import __version__
 from .routes import register_routes
 
 
@@ -59,6 +60,8 @@ def create_app() -> Flask:
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.jinja_env.globals["installed_app"] = is_installed_app()
+    app.jinja_env.globals["app_version"] = __version__
+    app.config["APP_VERSION"] = __version__
 
     # Uploaded files are referenced as "uploads/..." under the static URL.
     # Serve them from the uploads folder, which may live outside the app.
@@ -73,6 +76,10 @@ def create_app() -> Flask:
         auto_backup(data_dir, app.config["DATABASE_PATH"])
     except Exception as exc:  # never block startup over a backup
         app.logger.warning("Automatic backup failed: %s", exc)
-    init_db(app.config["DATABASE_PATH"])
+    init_db(app.config["DATABASE_PATH"], app_version=__version__, backup_dir=data_dir / "backups")
     register_routes(app)
+
+    from .updater import start_background_check
+
+    start_background_check()  # installed app only; never blocks startup
     return app

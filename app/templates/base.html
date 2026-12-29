@@ -80,6 +80,12 @@
             {% endif %}
         </header>
         <main class="content">
+            {% if update_available %}
+                <div class="update-banner">
+                    <span>OpenBooks {{ update_available.version }} is available.</span>
+                    <a class="text-link" href="{{ url_for('updates') }}">See what's new and install</a>
+                </div>
+            {% endif %}
             {% with messages = get_flashed_messages() %}
                 {% if messages %}
                     <div class="flash-stack">

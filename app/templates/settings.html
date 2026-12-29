@@ -34,6 +34,10 @@
             <strong><span class="icon icon-appearance"></span>Appearance</strong>
             <span>Colors, spacing, typography, and layout.</span>
         </a>
+        <a href="{{ url_for('updates') }}">
+            <strong><span class="icon icon-settings"></span>Updates</strong>
+            <span>Version {{ app_version }}. Check for and install updates.</span>
+        </a>
         <a href="{{ url_for('backups') }}">
             <strong><span class="icon icon-settings"></span>Backups</strong>
             <span>Back up and download your company file.</span>

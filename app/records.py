@@ -27,6 +27,7 @@ from .database import (
     WorkImage,
     bill_balance,
     bill_counts,
+    copy_sqlite,
     get_session,
     invoice_balance,
     invoice_counts,
@@ -39,7 +40,7 @@ from .database import (
 )
 
 AUTO_BACKUPS_KEPT = 14
-BACKUP_NAME = re.compile(r"^openbooks-(auto|manual)-[0-9-]+\.db$")
+BACKUP_NAME = re.compile(r"^openbooks-(auto|manual|before-update)-[0-9a-z.-]+\.db$")
 
 
 # ---------------------------------------------------------------- helpers
@@ -112,16 +113,7 @@ def backups_dir() -> Path:
 
 def copy_database(source: Path, target: Path) -> None:
     """Consistent copy of a SQLite file, even while it is open."""
-    # sqlite3's "with" only commits; close explicitly so Windows releases the files.
-    src = sqlite3.connect(source)
-    try:
-        dst = sqlite3.connect(target)
-        try:
-            src.backup(dst)
-        finally:
-            dst.close()
-    finally:
-        src.close()
+    copy_sqlite(source, target)
 
 
 def auto_backup(data_dir: Path, database_path: Path) -> Path | None:
@@ -432,7 +424,7 @@ def register_record_routes(app):
     def backups():
         files = sorted(backups_dir().glob("openbooks-*.db"), key=lambda p: p.stat().st_mtime, reverse=True)
         rows = [
-            {"name": p.name, "kind": "Automatic" if "-auto-" in p.name else "Manual",
+            {"name": p.name, "kind": "Automatic" if "-auto-" in p.name else ("Before update" if "-before-update-" in p.name else "Manual"),
              "when": datetime.fromtimestamp(p.stat().st_mtime), "size_kb": max(1, p.stat().st_size // 1024)}
             for p in files
         ]

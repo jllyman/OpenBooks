@@ -37,6 +37,26 @@ OpenBooks can be installed like any Windows program. It opens in its own window 
 - Troubleshooting: the installed app writes `openbooks.log` in its data folder.
 - From source, `.venv\Scripts\python.exe desktop.py` opens the same window without installing.
 
+## Updates
+
+Installed copies check GitHub Releases for this repository (`jllyman/OpenBooks`, set in `app/version.py`) when they start. If a newer version is published, a banner offers it. **Settings > Updates** shows the release notes and an **Install update** button. OpenBooks downloads the installer, checks its SHA-256 against the published checksum, closes, upgrades itself in place and reopens. Nothing installs without the user clicking.
+
+How company data is protected:
+
+- The installer only replaces program files. The data folder is never touched.
+- The first time a new version opens a company file, it saves a full copy as `backups\openbooks-before-update-<old>-to-<new>.db`.
+- If any upgrade step fails, that copy is put back and the error is shown, so a half-upgraded file is never left behind.
+- Each file remembers which version last opened it. An older OpenBooks refuses to open a file from a newer one and leaves it unchanged.
+- Rules for code changes: database upgrades only **add** tables, columns and defaults. Never drop or rename a column, and never rewrite existing values unless that change is listed in `tools/upgrade_check.py`.
+
+### Publishing a release
+
+1. Merge your changes into `main` and switch to it.
+2. Run `.\release.ps1 1.3.0`. Use the next version number; notes can be given with `-Notes "..."`, otherwise Notepad opens for them.
+3. The script runs `tools\upgrade_check.py`, which upgrades a **copy** of your company file and fails if any row, column or value was lost. It then builds the installer and checksum, shows a summary, and publishes only after you type `yes`.
+
+It needs the GitHub CLI signed in once: `gh auth login`.
+
 ## Sign-in and password reset
 
 - The first time OpenBooks opens with no accounts, it asks you to create the admin account.

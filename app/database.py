@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import shutil
+import sqlite3
 from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
@@ -438,15 +440,113 @@ engine = None
 SessionLocal = None
 
 
-def init_db(database_path: Path) -> None:
+class DataNewerThanAppError(RuntimeError):
+    """The company file was last opened by a newer OpenBooks than this one."""
+
+    def __init__(self, data_version: str, app_version: str):
+        super().__init__(
+            f"This company file was last used by OpenBooks {data_version}, which is newer than this "
+            f"copy ({app_version}). Install OpenBooks {data_version} or later to open it. "
+            "Nothing was changed."
+        )
+        self.data_version = data_version
+        self.app_version = app_version
+
+
+class UpgradeFailedError(RuntimeError):
+    """Upgrading the company file failed; it was put back as it was."""
+
+
+class AppMeta(Base):
+    """Small key/value table, e.g. which OpenBooks version last opened this file."""
+
+    __tablename__ = "app_meta"
+
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str | None] = mapped_column(String(200))
+
+
+def copy_sqlite(source: Path, target: Path) -> None:
+    """Consistent copy of a SQLite file, even while it is open. sqlite3's
+    "with" only commits, so close explicitly to release the files on Windows."""
+    src = sqlite3.connect(source)
+    try:
+        dst = sqlite3.connect(target)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+    finally:
+        src.close()
+
+
+def read_data_version(database_path: Path) -> str | None:
+    """Version of OpenBooks that last opened this file, or None if unknown."""
+    connection = sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)
+    try:
+        row = connection.execute("SELECT value FROM app_meta WHERE key = 'data_version'").fetchone()
+        return row[0] if row else None
+    except sqlite3.Error:
+        return None  # older files have no app_meta table
+    finally:
+        connection.close()
+
+
+def init_db(database_path: Path, app_version: str = "0.0.0", backup_dir: Path | None = None) -> None:
+    """Open the company file and bring its structure up to date.
+
+    Data safety rules, in order:
+    1. A file last used by a NEWER OpenBooks is refused untouched, so older
+       code never edits data it does not understand.
+    2. Before a different version changes the file, a full copy is saved as
+       backups/openbooks-before-update-<old>-to-<new>.db.
+    3. If any upgrade step fails, that copy is put back and the error is
+       reported, so a half-upgraded file is never left behind.
+    Upgrade steps only ever ADD tables, columns and default rows.
+    """
     global engine, SessionLocal
+    from .version import version_tuple
+
+    existed = database_path.exists() and database_path.stat().st_size > 0
+    data_version = read_data_version(database_path) if existed else None
+    if data_version and version_tuple(data_version) > version_tuple(app_version):
+        raise DataNewerThanAppError(data_version, app_version)
+
+    backup = None
+    if existed and data_version != app_version:
+        folder = backup_dir or database_path.parent / "backups"
+        folder.mkdir(parents=True, exist_ok=True)
+        label = f"{data_version}-to-{app_version}" if data_version else f"to-{app_version}"
+        backup = folder / f"openbooks-before-update-{label}.db"
+        if not backup.exists():
+            copy_sqlite(database_path, backup)
+
     engine = create_engine(f"sqlite:///{database_path}", future=True)
     SessionLocal = sessionmaker(bind=engine, future=True)
-    Base.metadata.create_all(engine)
-    ensure_schema_compatibility()
-    seed_default_accounts()
-    seed_default_ticket_types()
-    seed_default_job_fields()
+    try:
+        Base.metadata.create_all(engine)
+        ensure_schema_compatibility()
+        seed_default_accounts()
+        seed_default_ticket_types()
+        seed_default_job_fields()
+        with engine.begin() as connection:
+            connection.execute(
+                text("INSERT INTO app_meta (key, value) VALUES ('data_version', :v) "
+                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value"),
+                {"v": app_version},
+            )
+    except Exception as exc:
+        engine.dispose()  # close every connection before touching the file
+        if backup is not None and backup.exists():
+            # A plain file copy restores it byte for byte. A leftover journal
+            # would belong to the half-upgraded file, so it must go too.
+            Path(f"{database_path}-journal").unlink(missing_ok=True)
+            shutil.copyfile(backup, database_path)
+            raise UpgradeFailedError(
+                f"OpenBooks {app_version} could not upgrade your company file, so it was put back "
+                f"exactly as it was (from {backup.name}). Details: {exc}"
+            ) from exc
+        raise
 
 
 def ensure_schema_compatibility() -> None:

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+    <div><p class="eyebrow">Business setup</p><h2>Updates</h2></div>
+    <div class="page-actions">
+        <a class="text-link" href="{{ url_for('settings') }}">Back to settings</a>
+    </div>
+</section>
+
+<section class="split">
+    <article class="panel form-panel">
+        <h3>This copy</h3>
+        <p>OpenBooks <strong>{{ current }}</strong></p>
+        {% if not installed %}
+            <p class="helper">This copy is running from source, so it doesn't install updates itself. Use <code>git pull</code> instead.</p>
+        {% endif %}
+        <form method="post" action="{{ url_for('check_updates') }}">
+            <button type="submit" class="small-button">Check for updates</button>
+        </form>
+        {% if error %}
+            <p class="helper">The last check couldn't reach GitHub. OpenBooks works normally without it.</p>
+        {% endif %}
+        <p class="helper">Your company data is never changed by downloading an update. When a new version first opens your file it saves a backup copy first, and if anything goes wrong it puts that copy back.</p>
+    </article>
+
+    <article class="panel">
+        {% if available %}
+            <h3>OpenBooks {{ available.version }} is available</h3>
+            {% if available.published %}<p class="muted">Released {{ available.published }}</p>{% endif %}
+            {% if available.notes %}<div class="release-notes">{{ available.notes }}</div>{% endif %}
+            {% if installed %}
+                <form method="post" action="{{ url_for('install_update') }}"
+                      onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Downloading...';">
+                    <button type="submit">Install update</button>
+                </form>
+                <p class="helper">Finish what you're typing first. OpenBooks downloads the update ({{ (available.installer_size / 1048576)|round(1) }} MB), closes, installs it and opens again. This takes about a minute.</p>
+            {% endif %}
+            {% if available.page_url %}<p><a class="text-link" href="{{ available.page_url }}" target="_blank">See this release on GitHub</a></p>{% endif %}
+        {% elif latest %}
+            <h3>You're up to date</h3>
+            <p>The newest published version is {{ latest.version }}.</p>
+        {% else %}
+            <h3>No update information yet</h3>
+            <p>Use "Check for updates" to look now.</p>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}
