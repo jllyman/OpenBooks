@@ -117,6 +117,18 @@ class CompanySettings(Base):
     intake_checked_at: Mapped[datetime | None] = mapped_column(DateTime)
     intake_error: Mapped[str | None] = mapped_column(String(300))
     intake_published_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Phone app (see phone_sync.py). The private key and pairing secrets are DPAPI-protected.
+    phone_enabled: Mapped[bool | None] = mapped_column(default=False)
+    phone_secret_key: Mapped[str | None] = mapped_column(Text)
+    phone_public_key: Mapped[str | None] = mapped_column(String(120))
+    phone_synced_at: Mapped[datetime | None] = mapped_column(DateTime)
+    phone_error: Mapped[str | None] = mapped_column(String(300))
+    phone_snapshot_hash: Mapped[str | None] = mapped_column(String(64))
+    phone_pair_id: Mapped[str | None] = mapped_column(String(40))
+    phone_pair_secret: Mapped[str | None] = mapped_column(Text)
+    phone_pair_token: Mapped[str | None] = mapped_column(Text)
+    phone_pair_device: Mapped[str | None] = mapped_column(String(40))
+    phone_pair_expires: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class AppUser(Base):
@@ -585,6 +597,66 @@ class WebRequest(Base):
     quote: Mapped[Quote | None] = relationship()
 
 
+class PhoneDevice(Base):
+    """A phone paired with this company file. It holds its own key, made on the phone."""
+
+    __tablename__ = "phone_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(80))
+    public_key: Mapped[str] = mapped_column(String(120))  # the phone's P-256 key, base64
+    token_hash: Mapped[str] = mapped_column(String(64))  # what the website checks; the token stays on the phone
+    paired_at: Mapped[datetime] = mapped_column(DateTime)
+    last_item_at: Mapped[datetime | None] = mapped_column(DateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    number_blocks: Mapped[list["NumberBlock"]] = relationship(back_populates="device", order_by="NumberBlock.start")
+    items: Mapped[list["PhoneItem"]] = relationship(back_populates="device")
+
+
+class NumberBlock(Base):
+    """Quote or invoice numbers set aside for one phone, so it can give a customer
+    the real number on the spot. OpenBooks never hands these out itself."""
+
+    __tablename__ = "number_blocks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("phone_devices.id"))
+    kind: Mapped[str] = mapped_column(String(20))  # quote or invoice
+    prefix: Mapped[str] = mapped_column(String(20))
+    start: Mapped[int] = mapped_column()
+    end: Mapped[int] = mapped_column()  # inclusive
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+    device: Mapped[PhoneDevice] = relationship(back_populates="number_blocks")
+
+
+class PhoneItem(Base):
+    """Something made on a phone (customer, quote or invoice) and what became of it."""
+
+    __tablename__ = "phone_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[str] = mapped_column(String(40), unique=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("phone_devices.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    client_ref: Mapped[str | None] = mapped_column(String(40))
+    made_at: Mapped[datetime | None] = mapped_column(DateTime)
+    received_at: Mapped[datetime] = mapped_column(DateTime)
+    status: Mapped[str] = mapped_column(String(20))  # Imported or Failed
+    message: Mapped[str | None] = mapped_column(String(300))
+    number: Mapped[str | None] = mapped_column(String(40))
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"))
+    quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"))
+    invoice_id: Mapped[int | None] = mapped_column(ForeignKey("invoices.id"))
+
+    device: Mapped[PhoneDevice] = relationship(back_populates="items")
+    customer: Mapped[Customer | None] = relationship()
+    quote: Mapped["Quote | None"] = relationship()
+    invoice: Mapped["Invoice | None"] = relationship()
+
+
 class WorkImage(Base):
     __tablename__ = "work_images"
 
@@ -862,6 +934,17 @@ def ensure_schema_compatibility() -> None:
                 "intake_checked_at": "DATETIME",
                 "intake_error": "VARCHAR(300)",
                 "intake_published_at": "DATETIME",
+                "phone_enabled": "BOOLEAN DEFAULT 0",
+                "phone_secret_key": "TEXT",
+                "phone_public_key": "VARCHAR(120)",
+                "phone_synced_at": "DATETIME",
+                "phone_error": "VARCHAR(300)",
+                "phone_snapshot_hash": "VARCHAR(64)",
+                "phone_pair_id": "VARCHAR(40)",
+                "phone_pair_secret": "TEXT",
+                "phone_pair_token": "TEXT",
+                "phone_pair_device": "VARCHAR(40)",
+                "phone_pair_expires": "DATETIME",
             },
             "app_users": {
                 "email": "VARCHAR(160)",
@@ -1139,6 +1222,10 @@ def next_number(session: Session, column, prefix: str) -> str:
         suffix = value[len(prefix):]
         if suffix.isdigit():
             highest = max(highest, int(suffix))
+    # Never hand out numbers set aside for a phone: carry on after the last block.
+    reserved = session.scalar(select(func.max(NumberBlock.end)).where(NumberBlock.prefix == prefix))
+    if reserved:
+        highest = max(highest, int(reserved))
     candidate = highest + 1
     while f"{prefix}{candidate:04d}" in used:
         candidate += 1

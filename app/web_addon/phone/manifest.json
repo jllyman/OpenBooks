@@ -1,0 +1,9 @@
+{
+  "name": "OpenBooks phone",
+  "short_name": "OpenBooks",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6fa",
+  "theme_color": "#1e3a8a"
+}

@@ -1715,3 +1715,8 @@ html.in-viewer .print-toolbar { display: none; }
 .choice-list { border: 0; padding: 0; margin: 0 0 0.5rem; display: grid; gap: 0.35rem; }
 .choice-list legend { font-weight: 600; margin-bottom: 0.35rem; }
 .workspace-side form + form { margin-top: 0.5rem; }
+
+/* Phone app pairing */
+.pair-code { display: flex; justify-content: center; padding: 8px 0; }
+.pair-code svg { width: 260px; height: 260px; max-width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+.pair-link { width: 100%; font-size: 12px; }

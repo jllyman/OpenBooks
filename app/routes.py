@@ -736,12 +736,14 @@ def register_routes(app):
     from .schedule import register_schedule_routes
     from .workflow import register_workflow_routes
     from .ticket_links import register_ticket_link_routes
+    from .phone_sync import register_phone_routes
     from .web_intake import register_web_intake_routes
 
     register_record_routes(app)
     register_workflow_routes(app)
     register_ticket_link_routes(app)
     register_web_intake_routes(app)
+    register_phone_routes(app)
     register_schedule_routes(app)
     register_email_routes(app)
     register_account_routes(app)

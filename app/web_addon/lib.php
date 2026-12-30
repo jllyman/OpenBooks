@@ -14,7 +14,7 @@ if (!defined('OPENBOOKS_ADDON')) {
     exit;
 }
 
-const ADDON_VERSION = '1';
+const ADDON_VERSION = '2';
 const MAX_PHOTOS = 3;
 const MAX_PHOTO_BYTES = 8388608; // 8 MB each
 
@@ -183,4 +183,95 @@ function send_mail($to, $subject, $body)
     ];
     $subject = '=?UTF-8?B?' . base64_encode(one_line($subject, 150)) . '?=';
     return @mail($to, $subject, $body, implode("\r\n", $headers), '-f' . $from);
+}
+
+/* ------------------------------------------------------------ phone app
+ * The phone app's data lives in data/phone. Everything in it was encrypted
+ * on the phone or by OpenBooks first; this server can't read any of it.
+ *   devices.json   which phones may connect (token SHA-256s only) and on/off
+ *   snapshot.json  OpenBooks' encrypted copy for the phones
+ *   pair/ID.json   a one-time pairing offer and the phone's answer
+ *   outbox/DEVICE/ITEM.box  what a phone made, waiting for OpenBooks
+ */
+const MAX_ITEM_BYTES = 262144;      // one customer, quote or invoice
+const MAX_WAITING = 200;            // per phone, until OpenBooks collects them
+const MAX_SNAPSHOT_BYTES = 31457280;
+
+function phone_dir($sub = '')
+{
+    return data_dir('phone' . ($sub !== '' ? '/' . $sub : ''));
+}
+
+function read_json($file, $default = null)
+{
+    if (!is_file($file)) {
+        return $default;
+    }
+    $data = json_decode((string) file_get_contents($file), true);
+    return is_array($data) ? $data : $default;
+}
+
+function write_json($file, $data)
+{
+    $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_SLASHES), LOCK_EX) === false || !rename($tmp, $file)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+}
+
+function phone_state()
+{
+    $state = read_json(phone_dir() . '/devices.json', []);
+    $state += ['enabled' => false, 'devices' => []];
+    return $state;
+}
+
+function is_hex($value, $length)
+{
+    return is_string($value) && strlen($value) === $length && ctype_xdigit($value) && strtolower($value) === $value;
+}
+
+function is_b64($value, $max)
+{
+    return is_string($value) && $value !== '' && strlen($value) <= $max && preg_match('/^[A-Za-z0-9+\/]+={0,2}$/', $value);
+}
+
+function request_is_https()
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https');
+}
+
+function json_body($max)
+{
+    $raw = (string) file_get_contents('php://input', false, null, 0, $max + 1);
+    if (strlen($raw) > $max) {
+        return null;
+    }
+    $body = json_decode($raw, true);
+    return is_array($body) ? $body : null;
+}
+
+function remove_tree($dir)
+{
+    foreach (is_dir($dir) ? (scandir($dir) ?: []) : [] as $name) {
+        if ($name === '.' || $name === '..') {
+            continue;
+        }
+        $path = rtrim($dir, '/') . '/' . $name;
+        is_dir($path) ? remove_tree($path) : @unlink($path);
+    }
+    @rmdir($dir);
+}
+
+function clean_pairings()
+{
+    foreach (glob(phone_dir('pair') . '/*.json') ?: [] as $file) {
+        $pair = read_json($file, []);
+        if (!isset($pair['expires']) || (int) $pair['expires'] < time()) {
+            @unlink($file);
+        }
+    }
 }

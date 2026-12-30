@@ -89,4 +89,8 @@ def create_app() -> Flask:
     from .web_intake import start_background_fetch
 
     start_background_fetch(app)  # installed app only: collects website quote requests
+
+    from .phone_sync import start_background_sync
+
+    start_background_sync(app)  # installed app only, and only when the phone app is on
     return app

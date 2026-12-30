@@ -42,6 +42,10 @@
             <strong><span class="icon icon-customers"></span>Website requests</strong>
             <span>A quote request form on your website, imported here.</span>
         </a>
+        <a href="{{ url_for('phone_settings') }}">
+            <strong><span class="icon icon-phone"></span>Phone app</strong>
+            <span>Look things up and make quotes and invoices on a phone, encrypted.</span>
+        </a>
         <a href="{{ url_for('users_settings') }}">
             <strong><span class="icon icon-employee"></span>Users and sign-in</strong>
             <span>Who can sign in, their email, and recovery codes.</span>
@@ -379,6 +383,11 @@
                     <span class="eyebrow">Communication</span>
                     <strong><span class="icon icon-customers"></span>Website requests</strong>
                     <p>Put a "Request a quote" form on your website. Requests are encrypted there and imported here as a customer, job, ticket and draft quote.</p>
+                </a>
+                <a class="settings-card" href="{{ url_for('phone_settings') }}">
+                    <span class="eyebrow">Communication</span>
+                    <strong><span class="icon icon-phone"></span>Phone app</strong>
+                    <p>Look up customers and work, and make customers, quotes and invoices on a phone. Encrypted end to end; can be turned off any time.</p>
                 </a>
                 <a class="settings-card" href="{{ url_for('email_settings') }}">
                     <span class="eyebrow">Communication</span>

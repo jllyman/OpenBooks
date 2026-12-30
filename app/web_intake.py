@@ -57,6 +57,7 @@ from .version import __version__
 
 ADDON_DIR = Path(__file__).resolve().parent / "web_addon"
 ADDON_FILES = ("index.php", "api.php", "lib.php")
+PHONE_FILES = ("index.php", "api.php", "app.js", "app.css", "sw.js", "manifest.json")
 ADDON_FOLDER = "quote-request"
 CHECK_EVERY = 10 * 60  # seconds, while OpenBooks is open
 PHOTO_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}
@@ -159,6 +160,10 @@ Link to that address from your site ("Request a quote").
 - Requests are encrypted as soon as they arrive. Only your OpenBooks can open
   them, and it deletes them from the website once they are imported.
 - The data folder must stay private; the .htaccess files take care of that.
+- The phone app is at https://YOUR-DOMAIN/quote-request/phone/ . It does
+  nothing until you turn it on and pair a phone in OpenBooks (Settings >
+  Phone app). Its data is encrypted too: only your phones and OpenBooks can
+  open it.
 """
 
 
@@ -167,6 +172,8 @@ def addon_zip(company: CompanySettings) -> bytes:
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name in ADDON_FILES:
             archive.writestr(f"{ADDON_FOLDER}/{name}", (ADDON_DIR / name).read_bytes())
+        for name in PHONE_FILES:
+            archive.writestr(f"{ADDON_FOLDER}/phone/{name}", (ADDON_DIR / "phone" / name).read_bytes())
         archive.writestr(f"{ADDON_FOLDER}/config.php", addon_config(company))
         archive.writestr(f"{ADDON_FOLDER}/.htaccess", FOLDER_HTACCESS)
         archive.writestr(f"{ADDON_FOLDER}/data/.htaccess", DATA_HTACCESS)
@@ -198,12 +205,13 @@ def _allowed(url: str) -> bool:
 
 
 def api(company: CompanySettings, action: str, method: str = "GET", ref: str | None = None,
-        body: dict | None = None, timeout: float = 20.0) -> dict:
+        body: dict | None = None, timeout: float = 20.0, params: dict | None = None) -> dict:
     if not company.intake_url:
         raise IntakeError("Enter your website's add-on address first.")
     query = {"action": action}
     if ref:
         query["ref"] = ref
+    query.update(params or {})
     url = company.intake_url + "api.php?" + urllib.parse.urlencode(query)
     if not _allowed(url):
         raise IntakeError("The website address must start with https://.")
