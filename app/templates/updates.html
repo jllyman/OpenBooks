@@ -35,7 +35,7 @@
                 </form>
                 <p class="helper">Finish what you're typing first. OpenBooks downloads the update ({{ (available.installer_size / 1048576)|round(1) }} MB), closes, installs it and opens again. This takes about a minute.</p>
             {% endif %}
-            {% if available.page_url %}<p><a class="text-link" href="{{ available.page_url }}" target="_blank">See this release on GitHub</a></p>{% endif %}
+            {% if available.page_url %}<p><a class="text-link" href="{{ available.page_url }}" target="_blank" data-external>See this release on GitHub</a></p>{% endif %}
         {% elif latest %}
             <h3>You're up to date</h3>
             <p>The newest published version is {{ latest.version }}.</p>

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Printable{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <script>if (window.top !== window) document.documentElement.classList.add('in-viewer');</script>
 </head>
 <body class="print-body">
     <main class="print-page">

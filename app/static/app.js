@@ -181,3 +181,78 @@
         });
     });
 })();
+
+// In-app viewer: pages and photos that would open in a new tab (print pages, the job
+// summary, photos) open in a panel inside OpenBooks instead. The desktop window would
+// otherwise hand them to the web browser. Links to other websites still open outside.
+(function () {
+    "use strict";
+    const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)(\?|$)/i;
+    let overlay = null;
+
+    function close() {
+        if (!overlay) return;
+        overlay.remove();
+        overlay = null;
+        document.body.classList.remove("viewer-open");
+    }
+
+    function open(url, title, isImage) {
+        close();
+        overlay = document.createElement("div");
+        overlay.className = "viewer";
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.innerHTML =
+            '<div class="viewer-panel">' +
+            '<header class="viewer-bar"><strong class="viewer-title"></strong>' +
+            '<div class="viewer-actions">' +
+            (isImage ? "" : '<button type="button" class="viewer-print"><span class="icon icon-printer"></span>Print</button>') +
+            '<button type="button" class="secondary viewer-close">Close</button></div></header>' +
+            '<div class="viewer-body"></div></div>';
+        overlay.querySelector(".viewer-title").textContent = title || (isImage ? "Photo" : "Preview");
+        const body = overlay.querySelector(".viewer-body");
+        let frame = null;
+        if (isImage) {
+            const img = document.createElement("img");
+            img.src = url;
+            img.alt = title || "Photo";
+            body.appendChild(img);
+            body.classList.add("is-image");
+        } else {
+            frame = document.createElement("iframe");
+            frame.src = url;
+            frame.title = title || "Preview";
+            body.appendChild(frame);
+            frame.addEventListener("load", () => {
+                try { frame.contentDocument.title && (overlay.querySelector(".viewer-title").textContent = frame.contentDocument.title); } catch (e) { /* other origin */ }
+            });
+        }
+        overlay.addEventListener("click", (e) => {
+            if (e.target === overlay || e.target.closest(".viewer-close")) close();
+            if (e.target.closest(".viewer-print") && frame) {
+                frame.contentWindow.focus();
+                frame.contentWindow.print();
+            }
+        });
+        document.body.appendChild(overlay);
+        document.body.classList.add("viewer-open");
+        overlay.querySelector(".viewer-print, .viewer-close").focus();
+    }
+
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+
+    document.addEventListener("click", (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const link = e.target.closest("a[target=_blank]");
+        if (!link || link.hasAttribute("data-external")) return;
+        let url;
+        try { url = new URL(link.href, location.href); } catch (err) { return; }
+        if (url.origin !== location.origin) return; // other websites: let the browser have them
+        e.preventDefault();
+        const label = (link.getAttribute("aria-label") || link.textContent || "").trim();
+        open(url.href, label, IMAGE.test(url.pathname));
+    });
+
+    window.OpenBooksViewer = { open, close };
+})();
