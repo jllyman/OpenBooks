@@ -1,6 +1,6 @@
 """The OpenBooks version. release.ps1 updates this; keep the format X.Y.Z."""
 
-__version__ = "1.4.2"
+__version__ = "1.4.3"
 
 # Where installed copies look for new versions (GitHub Releases).
 GITHUB_REPO = "jllyman/OpenBooks"
