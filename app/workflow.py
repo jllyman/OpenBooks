@@ -222,6 +222,10 @@ def workspace_context(session, job: Job) -> dict:
         "work_kinds": WORK_ENTRY_KINDS,
         "labor_rate": money(company.default_labor_rate),
         "ticket_types": session.query(TicketType).order_by(TicketType.name).all(),
+        "attachable_tickets": [
+            t for t in session.query(Ticket).filter(Ticket.job_id.is_(None)).order_by(Ticket.opened_date.desc())
+            if t.customer_id in (None, job.customer_id) and t.status not in {"Closed", "Cancelled"}
+        ],
         "unbilled": unbilled,
     }
 
@@ -241,9 +245,11 @@ def new_draft_invoice(session, job: Job, company: CompanySettings, tax_rate) -> 
 
 
 def sync_ticket_work(ticket: Ticket) -> None:
-    """A ticket's work belongs to whichever job the ticket is linked to."""
+    """A ticket's unbilled work belongs to whichever job the ticket is linked to.
+    Work already on an invoice stays with the job it was billed on."""
     for entry in ticket.work_entries:
-        entry.job_id = ticket.job_id
+        if entry.invoice_id is None:
+            entry.job_id = ticket.job_id
 
 
 # ---------------------------------------------------------------- routes

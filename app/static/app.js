@@ -256,3 +256,8 @@
 
     window.OpenBooksViewer = { open, close };
 })();
+// Forms with data-confirm ask first (e.g. taking a ticket off a job).
+document.addEventListener("submit", (e) => {
+    const form = e.target.closest("form[data-confirm]");
+    if (form && !window.confirm(form.dataset.confirm)) e.preventDefault();
+});

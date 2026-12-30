@@ -4,20 +4,129 @@
 <section class="page-head">
     <div><p class="eyebrow">Service desk</p><h2>{{ ticket.ticket_number }} - {{ ticket.subject }}</h2></div>
     <div class="page-actions">
-        {% if ticket.job %}
-            <a class="button-link" href="{{ url_for('edit_job', job_id=ticket.job.id) }}">Open job</a>
-            <a class="button-link secondary" href="{{ url_for('build_job_invoice', job_id=ticket.job.id) }}">Build invoice</a>
-        {% else %}
-            <form method="post" action="{{ url_for('make_job_from_ticket', ticket_id=ticket.id) }}"><button type="submit" class="small-button">Make this a job</button></form>
-        {% endif %}
-        <a class="button-link secondary" href="{{ url_for('new_appointment', ticket_id=ticket.id, next=request.path) }}"><span class="icon icon-calendar"></span>Book a visit</a>
+        {% if ticket.job %}<a class="button-link secondary" href="{{ url_for('edit_job', job_id=ticket.job.id) }}">Open job</a>{% endif %}
         <a class="text-link" href="{{ url_for('tickets') }}">All tickets</a>
         <a class="text-link" href="{{ url_for('settings', section='tickets') }}">Ticket type settings</a>
     </div>
 </section>
 
-<section class="split wide">
-    <article class="panel form-panel">
+<section class="panel ticket-links">
+    <div class="panel-head">
+        <h3><span class="icon icon-ticket"></span>Where this ticket stands</h3>
+        {% if links.current %}<span class="muted small">Next: {{ {'customer': 'choose the customer', 'job': 'put it on a job', 'work': 'log the work', 'invoice': 'bill it', 'paid': 'record the payment'}[links.current] }}</span>{% else %}<span class="badge badge-ok">All done</span>{% endif %}
+    </div>
+    <ol class="ticket-flow">
+        {% for step in links.steps %}
+            <li class="flow-step{% if step.done %} is-done{% endif %}{% if step.key == links.current %} is-current{% endif %}{% if step.optional and not step.done %} is-optional{% endif %}">
+                <span class="flow-dot">{% if step.done %}&#10003;{% else %}{{ loop.index }}{% endif %}</span>
+                <span class="flow-label">{{ step.label }}{% if step.optional %} <span class="muted small">(optional)</span>{% endif %}</span>
+            </li>
+        {% endfor %}
+    </ol>
+
+    <div class="ticket-link-grid">
+        <div class="link-card">
+            <span class="eyebrow">Customer</span>
+            {% if ticket.customer %}
+                <a class="table-link" href="{{ url_for('customer_detail', customer_id=ticket.customer.id) }}"><strong>{{ ticket.customer.name }}</strong></a>
+                {% if ticket.customer.phone %}<span class="muted small">{{ ticket.customer.phone }}</span>{% endif %}
+            {% else %}
+                <strong class="muted">No customer yet</strong>
+                <a class="text-link small" href="#ticket-customer">Choose one in the ticket details below</a>
+            {% endif %}
+        </div>
+
+        <div class="link-card{% if links.current == 'job' %} is-next{% endif %}">
+            <span class="eyebrow">Job</span>
+            {% if links.job %}
+                <a class="table-link" href="{{ url_for('edit_job', job_id=links.job.id) }}"><strong>{{ links.job.name }}</strong></a>
+                <span>{{ status_pill(links.job.status) }}</span>
+                <form method="post" action="{{ url_for('unlink_ticket_job', ticket_id=ticket.id) }}" data-confirm="Take this ticket off the job {{ links.job.name }}? Work already invoiced stays on that job.">
+                    <button type="submit" class="link-button small">Take off this job</button>
+                </form>
+            {% else %}
+                <strong class="muted">Not on a job</strong>
+                <span class="muted small">A job collects the quote, work and invoice.</span>
+                <form method="post" action="{{ url_for('make_job_from_ticket', ticket_id=ticket.id) }}">
+                    <button type="submit" class="small-button"{% if not ticket.customer %} disabled title="Choose the customer first"{% endif %}><span class="icon icon-plus"></span>Make a new job</button>
+                </form>
+            {% endif %}
+            {% set choices = links.job_choices %}
+            {% if choices.mine or (choices.others and not ticket.customer) %}
+                <form method="post" action="{{ url_for('link_ticket_job', ticket_id=ticket.id) }}" class="link-job-form">
+                    <select name="job_id" aria-label="Job" required>
+                        <option value="">{{ "Move to another job…" if links.job else "Or add to an existing job…" }}</option>
+                        {% if choices.mine %}
+                            <optgroup label="{{ ticket.customer.name }}'s open jobs">
+                                {% for job in choices.mine %}<option value="{{ job.id }}">{{ job.name }} ({{ job.status }})</option>{% endfor %}
+                            </optgroup>
+                        {% endif %}
+                        {% if not ticket.customer and choices.others %}
+                            <optgroup label="Open jobs">
+                                {% for job in choices.others %}<option value="{{ job.id }}">{{ job.name }} - {{ job.customer.name }}</option>{% endfor %}
+                            </optgroup>
+                        {% endif %}
+                    </select>
+                    <button type="submit" class="secondary small-button">{{ "Move" if links.job else "Add" }}</button>
+                </form>
+            {% elif ticket.customer and not links.job %}
+                <span class="muted small">{{ ticket.customer.name }} has no other open jobs.</span>
+            {% endif %}
+        </div>
+
+        <div class="link-card">
+            <span class="eyebrow">Quote</span>
+            {% if links.quotes %}
+                {% for row in links.quotes %}
+                    <a class="table-link" href="{{ url_for('edit_quote', quote_id=row.quote.id) }}">{{ row.quote.quote_number }}</a>
+                    <span class="muted small">{{ row.quote.status }} &middot; {{ row.total|currency }}</span>
+                {% endfor %}
+            {% elif links.job %}
+                <span class="muted small">No quote. Optional: price it before you start.</span>
+                <form method="post" action="{{ url_for('new_job_quote', job_id=links.job.id) }}"><button type="submit" class="secondary small-button">Make a quote</button></form>
+            {% else %}
+                <span class="muted small">Put the ticket on a job to quote it.</span>
+            {% endif %}
+        </div>
+
+        <div class="link-card{% if links.current == 'work' %} is-next{% endif %}">
+            <span class="eyebrow">Work</span>
+            {% if links.entries %}
+                <strong>{{ links.entries }} entr{{ 'ies' if links.entries != 1 else 'y' }}</strong>
+                {% if links.unbilled_amount %}<span class="badge badge-warn">{{ links.unbilled_amount|currency }} not billed yet</span>{% else %}<span class="muted small">All billed</span>{% endif %}
+            {% else %}
+                <strong class="muted">Nothing logged</strong>
+            {% endif %}
+            <a class="text-link small" href="#work">Log work &darr;</a>
+        </div>
+
+        <div class="link-card{% if links.current in ['invoice', 'paid'] %} is-next{% endif %}">
+            <span class="eyebrow">Invoice</span>
+            {% for row in links.invoices %}
+                <a class="table-link" href="{{ url_for('edit_invoice', invoice_id=row.invoice.id) }}">{{ row.invoice.invoice_number }}</a>
+                <span class="muted small">{{ row.invoice.status }}{% if row.balance is not none %} &middot; {{ row.balance|currency }} open{% endif %}</span>
+            {% endfor %}
+            {% if links.job and links.ready_to_bill %}
+                <a class="button-link small" href="{{ url_for('build_job_invoice', job_id=links.job.id) }}">Build invoice</a>
+            {% elif not links.invoices %}
+                <span class="muted small">{{ "Log work first." if links.job else "Put the ticket on a job to bill it." }}</span>
+            {% endif %}
+        </div>
+
+        <div class="link-card">
+            <span class="eyebrow">Visits</span>
+            {% if links.next_visit %}
+                <a class="table-link" href="{{ url_for('edit_appointment', appointment_id=links.next_visit.id, next=request.path) }}">{{ links.next_visit.start_at.strftime('%a %b') }} {{ links.next_visit.start_at.day }}, {{ time_label(links.next_visit.start_at) }}</a>
+                <span class="muted small">{{ links.next_visit.technician or "" }}</span>
+            {% else %}
+                <span class="muted small">{{ "No upcoming visit" if links.visit_count else "None booked" }}</span>
+            {% endif %}
+            <a class="text-link small" href="{{ url_for('new_appointment', ticket_id=ticket.id, next=request.path) }}">Book a visit</a>
+        </div>
+    </div>
+</section>
+
+<section class="split wide">    <article class="panel form-panel">
         <h3>Ticket details</h3>
         <form method="post">
             <label>Ticket type
@@ -70,7 +179,7 @@
                 <label>Phone<input name="contact_phone" value="{{ ticket.contact_phone or '' }}"></label>
             </div>
             <div class="form-grid">
-                <label>Customer or owner
+                <label id="ticket-customer">Customer or owner
                     <select name="customer_id">
                         <option value="">-</option>
                         {% for customer in customers %}
@@ -83,14 +192,6 @@
                         <option value="">-</option>
                         {% for department in departments %}
                             <option value="{{ department.id }}" {% if ticket.department_id == department.id %}selected{% endif %}>{{ department.name }}</option>
-                        {% endfor %}
-                    </select>
-                </label>
-                <label>Linked job
-                    <select name="job_id">
-                        <option value="">-</option>
-                        {% for job in jobs %}
-                            <option value="{{ job.id }}" {% if ticket.job_id == job.id %}selected{% endif %}>{{ job.name }}</option>
                         {% endfor %}
                     </select>
                 </label>
@@ -170,7 +271,7 @@
 
     <article class="panel" id="work">
         <div class="panel-head"><h3><span class="icon icon-tool"></span>Work log</h3>{{ status_pill(ticket.status) }}</div>
-        {% if not ticket.job %}<p class="callout">This ticket isn't on a job yet. Log work here anyway; "Make this a job" brings it along so you can bill it.</p>{% endif %}
+        {% if not ticket.job %}<p class="callout">This ticket isn't on a job yet. Log work here anyway; when you put it on a job (at the top of the page) the work comes along so you can bill it.</p>{% endif %}
         {{ work_form(ticket=ticket, next_url=url_for('edit_ticket', ticket_id=ticket.id) ~ '#work', technicians=technicians, default_technician=default_technician, work_kinds=work_kinds, labor_rate=labor_rate) }}
         {{ work_timeline(ticket.work_entries, next_url=url_for('edit_ticket', ticket_id=ticket.id) ~ '#work', show_ticket=false) }}
     </article>

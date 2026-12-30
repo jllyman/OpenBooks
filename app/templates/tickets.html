@@ -55,7 +55,7 @@
             </div>
             <div class="form-grid">
                 <label>Customer or owner
-                    <select name="customer_id">
+                    <select name="customer_id" data-ticket-customer>
                         <option value="">-</option>
                         {% for customer in customers %}
                             <option value="{{ customer.id }}">{{ customer.name }}</option>
@@ -70,13 +70,14 @@
                         {% endfor %}
                     </select>
                 </label>
-                <label>Linked job
-                    <select name="job_id">
-                        <option value="">-</option>
-                        {% for job in jobs %}
-                            <option value="{{ job.id }}">{{ job.name }}</option>
+                <label>Job (optional)
+                    <select name="job_id" data-ticket-job>
+                        <option value="">Not on a job yet</option>
+                        {% for job in jobs if job.status not in ["Done", "Cancelled"] %}
+                            <option value="{{ job.id }}" data-customer="{{ job.customer_id }}">{{ job.name }} - {{ job.customer.name }}</option>
                         {% endfor %}
                     </select>
+                    <span class="helper" data-ticket-job-hint>Pick the customer to see their open jobs. You can also put the ticket on a job later.</span>
                 </label>
             </div>
             <div class="form-grid">
@@ -162,7 +163,7 @@
             {% endfor %}
         </div>
         <table>
-            <tr><th>No.</th><th>Type</th><th>Subject</th><th>Status</th><th>Priority</th><th>Due</th></tr>
+            <tr><th>No.</th><th>Type</th><th>Subject</th><th>Job</th><th>Status</th><th>Priority</th><th>Due</th></tr>
             {% for ticket in tickets %}
                 <tr>
                     <td><a class="table-link" href="{{ url_for('edit_ticket', ticket_id=ticket.id) }}">{{ ticket.ticket_number }}</a></td>
@@ -173,12 +174,13 @@
                             {% if ticket.customer %}{{ ticket.customer.name }}{% elif ticket.requested_by %}{{ ticket.requested_by }}{% else %}-{% endif %}
                         </div>
                     </td>
+                    <td>{% if ticket.job %}<a class="table-link" href="{{ url_for('edit_job', job_id=ticket.job.id) }}">{{ ticket.job.name }}</a>{% else %}<span class="muted small">Not on a job</span>{% endif %}</td>
                     <td><span class="status-pill status-{{ ticket.status|lower|replace(' ', '-') }}">{{ ticket.status }}</span></td>
                     <td>{{ ticket.priority }}</td>
                     <td>{{ ticket.due_date or "-" }}</td>
                 </tr>
             {% else %}
-                <tr><td colspan="6">No tickets yet.</td></tr>
+                <tr><td colspan="7">No tickets yet.</td></tr>
             {% endfor %}
         </table>
     </article>
@@ -222,5 +224,29 @@
 
     ticketTypeSelector.addEventListener("change", syncTicketTypeFields);
     syncTicketTypeFields();
+</script>
+<script>
+    // Show only the chosen customer's jobs; choosing a job fills in its customer.
+    (() => {
+        const customer = document.querySelector("[data-ticket-customer]");
+        const job = document.querySelector("[data-ticket-job]");
+        const hint = document.querySelector("[data-ticket-job-hint]");
+        if (!customer || !job) return;
+        const options = Array.from(job.options).filter((o) => o.value);
+        const sync = () => {
+            const id = customer.value;
+            let shown = 0;
+            options.forEach((o) => { const show = !id || o.dataset.customer === id; o.hidden = !show; o.disabled = !show; shown += show; });
+            if (job.selectedOptions[0] && job.selectedOptions[0].disabled) job.value = "";
+            hint.textContent = !id ? "Pick the customer to see their open jobs. You can also put the ticket on a job later."
+                : shown ? `${shown} open job${shown === 1 ? "" : "s"} for this customer.` : "This customer has no open jobs. Make one from the ticket after you create it.";
+        };
+        customer.addEventListener("change", sync);
+        job.addEventListener("change", () => {
+            const picked = job.selectedOptions[0];
+            if (picked && picked.dataset.customer && !customer.value) { customer.value = picked.dataset.customer; sync(); }
+        });
+        sync();
+    })();
 </script>
 {% endblock %}

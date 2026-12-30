@@ -12,6 +12,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 from .workflow import apply_line_items, sync_ticket_work, workspace_context
+from .ticket_links import ticket_connections
 from .database import (
     BILL_STATUS_CHOICES,
     INVOICE_STATUS_CHOICES,
@@ -256,7 +257,15 @@ def apply_ticket_form(session, ticket: Ticket) -> TicketType | None:
     ticket.subject = request.form["subject"].strip()
     ticket.customer_id = optional_int(request.form.get("customer_id"))
     ticket.department_id = optional_int(request.form.get("department_id"))
-    ticket.job_id = optional_int(request.form.get("job_id"))
+    if "job_id" in request.form:  # the ticket page links jobs with its own buttons instead
+        ticket.job_id = optional_int(request.form.get("job_id"))
+        job = session.get(Job, ticket.job_id) if ticket.job_id else None
+        if job is not None:
+            if ticket.customer_id is None:
+                ticket.customer_id = job.customer_id
+            elif ticket.customer_id != job.customer_id:
+                ticket.job_id = None
+                flash(f"That job is for {job.customer.name}, so the ticket was saved without it.")
     ticket.requested_by = request.form.get("requested_by", "").strip() or None
     ticket.contact_phone = request.form.get("contact_phone", "").strip() or None
     ticket.assigned_to = request.form.get("assigned_to", "").strip() or None
@@ -726,9 +735,11 @@ def register_routes(app):
     from .mailer import register_email_routes
     from .schedule import register_schedule_routes
     from .workflow import register_workflow_routes
+    from .ticket_links import register_ticket_link_routes
 
     register_record_routes(app)
     register_workflow_routes(app)
+    register_ticket_link_routes(app)
     register_schedule_routes(app)
     register_email_routes(app)
     register_account_routes(app)
@@ -1470,8 +1481,11 @@ def register_routes(app):
             if ticket_type:
                 save_ticket_detail_values(ticket, list(ticket_type.fields))
             session.add(ticket)
+            session.flush()
+            new_id = ticket.id
+            sync_ticket_work(ticket)
         flash("Ticket created.")
-        return redirect(url_for("tickets"))
+        return redirect(url_for("edit_ticket", ticket_id=new_id))
 
     @app.get("/tickets/<int:ticket_id>")
     def edit_ticket(ticket_id: int):
@@ -1502,6 +1516,7 @@ def register_routes(app):
                 ticket_priorities=TICKET_PRIORITIES,
                 detail_fields=detail_fields,
                 detail_values=ticket_detail_value_map(ticket),
+                links=ticket_connections(session, ticket),
                 **workspace_context_for_ticket(session, ticket),
             )
 

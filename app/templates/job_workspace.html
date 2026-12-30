@@ -169,7 +169,7 @@
             <p class="muted small">Link bills and expenses to this job when you enter them.</p>
         </article>
 
-        <article class="panel">
+        <article class="panel" id="tickets">
             <h3><span class="icon icon-ticket"></span>Tickets</h3>
             <ul class="plain-list">
                 {% for ticket in job.tickets %}
@@ -187,6 +187,15 @@
                 </select>
                 <button type="submit" class="small-button">Add</button>
             </form>
+            {% if attachable_tickets %}
+                <form class="inline-form" method="post" action="{{ url_for('attach_ticket_to_job', job_id=job.id) }}">
+                    <select name="ticket_id" aria-label="Existing ticket" required>
+                        <option value="">Add an existing ticket…</option>
+                        {% for t in attachable_tickets %}<option value="{{ t.id }}">{{ t.ticket_number }} - {{ t.subject }}{% if not t.customer_id %} (no customer){% endif %}</option>{% endfor %}
+                    </select>
+                    <button type="submit" class="secondary small-button">Add</button>
+                </form>
+            {% endif %}
         </article>
 
         <article class="panel">

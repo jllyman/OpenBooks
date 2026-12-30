@@ -104,11 +104,12 @@
         {% if tickets %}
             <h3>Tickets</h3>
             <table>
-                <tr><th>No.</th><th>Subject</th><th>Status</th></tr>
+                <tr><th>No.</th><th>Subject</th><th>Job</th><th>Status</th></tr>
                 {% for ticket in tickets %}
                     <tr>
                         <td><a class="table-link" href="{{ url_for('edit_ticket', ticket_id=ticket.id) }}">{{ ticket.ticket_number }}</a></td>
                         <td>{{ ticket.subject }}</td>
+                        <td>{% if ticket.job %}<a class="table-link" href="{{ url_for('edit_job', job_id=ticket.job.id) }}">{{ ticket.job.name }}</a>{% else %}<span class="muted small">Not on a job</span>{% endif %}</td>
                         <td>{{ ticket.status }}</td>
                     </tr>
                 {% endfor %}
