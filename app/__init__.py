@@ -90,6 +90,10 @@ def create_app() -> Flask:
 
     start_background_fetch(app)  # installed app only: collects website quote requests
 
+    from .web_intake import refresh_site_folder
+
+    refresh_site_folder(app)  # after an update, the website folder gets the new add-on
+
     from .phone_sync import start_background_sync
 
     start_background_sync(app)  # installed app only, and only when the phone app is on

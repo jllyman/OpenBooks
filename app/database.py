@@ -117,6 +117,8 @@ class CompanySettings(Base):
     intake_checked_at: Mapped[datetime | None] = mapped_column(DateTime)
     intake_error: Mapped[str | None] = mapped_column(String(300))
     intake_published_at: Mapped[datetime | None] = mapped_column(DateTime)
+    intake_site_folder: Mapped[str | None] = mapped_column(String(400))  # the website's folder on this PC
+    intake_folder_copied_at: Mapped[datetime | None] = mapped_column(DateTime)
     # Phone app (see phone_sync.py). The private key and pairing secrets are DPAPI-protected.
     phone_enabled: Mapped[bool | None] = mapped_column(default=False)
     phone_secret_key: Mapped[str | None] = mapped_column(Text)
@@ -934,6 +936,8 @@ def ensure_schema_compatibility() -> None:
                 "intake_checked_at": "DATETIME",
                 "intake_error": "VARCHAR(300)",
                 "intake_published_at": "DATETIME",
+                "intake_site_folder": "VARCHAR(400)",
+                "intake_folder_copied_at": "DATETIME",
                 "phone_enabled": "BOOLEAN DEFAULT 0",
                 "phone_secret_key": "TEXT",
                 "phone_public_key": "VARCHAR(120)",

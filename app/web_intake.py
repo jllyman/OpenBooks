@@ -167,19 +167,74 @@ Link to that address from your site ("Request a quote").
 """
 
 
+def addon_files(company: CompanySettings) -> dict[str, bytes]:
+    """The add-on's files, by their path inside the quote-request folder."""
+    files = {name: (ADDON_DIR / name).read_bytes() for name in ADDON_FILES}
+    files.update({f"phone/{name}": (ADDON_DIR / "phone" / name).read_bytes() for name in PHONE_FILES})
+    files["config.php"] = addon_config(company).encode("utf-8")
+    files[".htaccess"] = FOLDER_HTACCESS.encode("utf-8")
+    files["data/.htaccess"] = DATA_HTACCESS.encode("utf-8")
+    files["data/index.html"] = b""
+    files["README.txt"] = ADDON_README.encode("utf-8")
+    return files
+
+
 def addon_zip(company: CompanySettings) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name in ADDON_FILES:
-            archive.writestr(f"{ADDON_FOLDER}/{name}", (ADDON_DIR / name).read_bytes())
-        for name in PHONE_FILES:
-            archive.writestr(f"{ADDON_FOLDER}/phone/{name}", (ADDON_DIR / "phone" / name).read_bytes())
-        archive.writestr(f"{ADDON_FOLDER}/config.php", addon_config(company))
-        archive.writestr(f"{ADDON_FOLDER}/.htaccess", FOLDER_HTACCESS)
-        archive.writestr(f"{ADDON_FOLDER}/data/.htaccess", DATA_HTACCESS)
-        archive.writestr(f"{ADDON_FOLDER}/data/index.html", "")
-        archive.writestr(f"{ADDON_FOLDER}/README.txt", ADDON_README)
+        for name, data in addon_files(company).items():
+            archive.writestr(f"{ADDON_FOLDER}/{name}", data)
     return buffer.getvalue()
+
+
+# ---------------------------------------------------------------- the website's folder on this PC
+
+def clean_site_folder(value: str | None) -> Path | None:
+    """The folder you upload to your website (it holds the site's index page), or None."""
+    value = (value or "").strip().strip('"').strip()
+    if not value:
+        return None
+    folder = Path(value)
+    if not folder.is_absolute() or not folder.is_dir():
+        raise IntakeError(f"Can't find the folder {value}. Paste its full path, for example C:\\Websites\\MySite\\site.")
+    if not any((folder / name).is_file() for name in ("index.html", "index.htm", "index.php")):
+        raise IntakeError("That folder has no index.html, so it doesn't look like your website's folder. "
+                          "Pick the folder whose files your upload sends to the website.")
+    return folder
+
+
+def copy_addon_to_folder(company: CompanySettings) -> int:
+    """Put the current add-on in <website folder>/quote-request; returns how many files changed.
+    Only the add-on's own files are written; anything else there is left alone."""
+    folder = clean_site_folder(company.intake_site_folder)
+    if folder is None:
+        return 0
+    target = folder / ADDON_FOLDER
+    changed = 0
+    for name, data in addon_files(company).items():
+        path = target / name
+        if path.is_file() and path.read_bytes() == data:
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(path.name + ".openbooks-tmp")
+        temp.write_bytes(data)
+        temp.replace(path)
+        changed += 1
+    if changed:
+        company.intake_folder_copied_at = datetime.now()  # when the add-on there last changed
+    return changed
+
+
+def refresh_site_folder(app) -> None:
+    """At start-up (so after every update): keep the website folder's add-on current."""
+    try:
+        with app.app_context():
+            with get_session() as session:
+                company = session.get(CompanySettings, 1)
+                if company and company.intake_site_folder and keys_ready(company):
+                    copy_addon_to_folder(company)
+    except Exception:  # a missing drive or folder must never stop OpenBooks starting
+        pass
 
 
 # ---------------------------------------------------------------- talking to the website
@@ -553,8 +608,18 @@ def register_web_intake_routes(app) -> None:
                 except IntakeError:
                     pass
             make_keys(company)
-        flash("Keys made. Next, download the website add-on and upload it to your site." if not replacing
-              else "New keys made. Download the add-on again and replace the quote-request folder on your website.")
+            copied = False
+            if company.intake_site_folder:
+                try:
+                    copy_addon_to_folder(company)
+                    copied = True
+                except IntakeError:
+                    pass
+        if copied:
+            flash("Keys made, and the add-on is in your website folder. Run your website upload to put it live.")
+        else:
+            flash("Keys made. Next, download the website add-on and upload it to your site." if not replacing
+                  else "New keys made. Download the add-on again and replace the quote-request folder on your website.")
         return redirect(url_for("website_settings"))
 
     @app.get("/settings/website/addon.zip")
@@ -590,6 +655,29 @@ def register_web_intake_routes(app) -> None:
             else:
                 flash("Website settings saved.")
         return redirect(url_for("website_settings"))
+
+    @app.post("/settings/website/folder")
+    def save_website_folder():
+        with get_session() as session:
+            company = get_company_settings(session)
+            value = (request.form.get("intake_site_folder") or "").strip()
+            try:
+                folder = clean_site_folder(value)
+            except IntakeError as error:
+                flash(str(error))
+                return redirect(url_for("website_settings") + "#folder")
+            company.intake_site_folder = str(folder) if folder else None
+            if folder is None:
+                company.intake_folder_copied_at = None
+                flash("OpenBooks won't copy the add-on into a website folder any more.")
+            elif not keys_ready(company):
+                flash("Folder saved. Make the keys, and OpenBooks will put the add-on in it.")
+            else:
+                changed = copy_addon_to_folder(company)
+                flash((f"The add-on is in {folder / ADDON_FOLDER} ({changed} file{'s' if changed != 1 else ''} updated). "
+                       if changed else f"The add-on in {folder / ADDON_FOLDER} is already up to date. ")
+                      + "Run your website upload to put it live.")
+        return redirect(url_for("website_settings") + "#folder")
 
     @app.post("/settings/website/prices")
     def save_website_prices():

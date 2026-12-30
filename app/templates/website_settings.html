@@ -43,6 +43,15 @@
         {% else %}
             <p class="muted">Make the keys first.</p>
         {% endif %}
+        <details id="folder" {% if company.intake_site_folder %}open{% endif %}>
+            <summary class="muted small">Or: I upload my website from a folder on this PC</summary>
+            <form method="post" action="{{ url_for('save_website_folder') }}">
+                <p class="helper">OpenBooks keeps the add-on in a <strong>quote-request</strong> folder inside it, and brings it up to date after every OpenBooks update. Then your own upload (for example UPLOAD-SITE.bat) puts it on the website: no cPanel needed. Nothing else in the folder is touched. Leave it empty to stop.</p>
+                <label>Website folder<input name="intake_site_folder" value="{{ company.intake_site_folder or '' }}" placeholder="C:\Websites\MySite\site"></label>
+                <button type="submit" class="secondary">Save and copy the add-on there</button>
+            </form>
+            {% if company.intake_site_folder and company.intake_folder_copied_at %}<p class="muted small">The add-on there last changed {{ company.intake_folder_copied_at.strftime('%b %d, %I:%M %p') }}. If that's after your last upload, upload your site again.</p>{% endif %}
+        </details>
     </article>
 
     <article class="panel form-panel {% if not ready %}is-disabled{% endif %}">
