@@ -1610,3 +1610,46 @@ body.density-spacious button { padding: 0.65rem 1.1rem; }
 .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; margin: 0.5rem 0; }
 .inline-form label { margin: 0; flex: 1 1 11rem; }
 @media print { .auth-panel .inline-actions, .auth-panel .check-row, .auth-panel .button-link { display: none; } }.form-panel form + h3 { margin-top: 1.5rem; padding-top: 1.1rem; border-top: 1px solid var(--soft-line); }
+
+/* ---------- Dashboard tabs: The Work / The Money / The Reports ---------- */
+.dash-head { margin-bottom: 0.4rem; }
+.dash-tabs { display: flex; gap: 0.25rem; margin: 0 0 var(--gap); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.dash-tabs a { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.7rem 1.15rem; color: var(--muted); font-weight: 600; font-size: 0.98rem; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; border-radius: var(--control-radius) var(--control-radius) 0 0; white-space: nowrap; }
+.dash-tabs a:hover { color: var(--ink); background: var(--tint); }
+.dash-tabs a.active { color: var(--accent); border-bottom-color: var(--accent); }
+.dash-tabs a:focus-visible { outline: none; box-shadow: var(--ring); }
+.dash-tabs .icon { width: 1.1rem; height: 1.1rem; }
+.dash-tab-badge { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 0.35rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: var(--tint); color: var(--accent); }
+.dash-tab-badge.warn { background: #fef3f2; color: var(--danger); }
+.dash-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: var(--gap); }
+a.stat-card { color: inherit; text-decoration: none; transition: border-color 0.15s, box-shadow 0.15s; }
+a.stat-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: var(--shadow-lg); }
+.stat-card.stat-attention strong { color: var(--warn); }
+.stat-card.stat-danger strong { color: var(--danger); }
+.dash-columns { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-bottom: var(--gap); align-items: start; }
+.dash-columns > .panel, .today-panel { margin-bottom: 0; }
+.today-panel { margin-bottom: var(--gap); }
+.dash-list { list-style: none; margin: 0; padding: 0; }
+.dash-list li + li { border-top: 1px solid var(--soft-line); }
+.dash-list a { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.6rem 0.35rem; color: inherit; text-decoration: none; border-radius: var(--control-radius); }
+.dash-list a:hover { background: var(--tint); }
+.dash-list-main { display: grid; gap: 0.1rem; min-width: 0; }
+.dash-list-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-list-side { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.late-text { color: var(--danger); font-weight: 600; }
+.period-grid { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.period-card { display: grid; gap: 0.3rem; padding: 0.9rem 1rem; border: 1px solid var(--soft-line); border-radius: var(--ui-radius); color: inherit; text-decoration: none; background: var(--paper); }
+.period-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--tint); }
+.period-card > strong { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.period-line { display: flex; justify-content: space-between; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.workflow-board.single { grid-template-columns: 1fr; }
+/* ---------- Login: visible list of company files ---------- */
+.login-files h3 { font-size: 0.85rem; margin: 0 0 0.5rem; color: var(--ink); }
+.login-file-list { list-style: none; margin: 0 0 0.4rem; padding: 0; display: grid; gap: 0.35rem; }
+.login-file-list form { margin: 0; }
+.login-file { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.55rem 0.7rem; border: 1px solid var(--soft-line); border-radius: var(--control-radius); background: var(--paper); color: var(--ink); text-align: left; font: inherit; cursor: pointer; box-shadow: none; }
+button.login-file:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--tint); }
+.login-file.is-active { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); background: var(--tint); cursor: default; }
+.login-file-name { display: grid; gap: 0.05rem; min-width: 0; }
+.login-file-name strong { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.login-folder { margin: 0 0 0.6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

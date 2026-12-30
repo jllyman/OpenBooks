@@ -152,7 +152,11 @@ def list_company_files(data_dir: Path, active: Path) -> list[dict]:
         rel = path.relative_to(data_dir).as_posix()
         is_active = path.resolve() == active.resolve()
         name = company_name_in(path) or path.stem
-        files.append({"rel": rel, "name": name, "active": is_active, "file": path.name})
+        try:
+            changed = datetime.fromtimestamp(path.stat().st_mtime)
+        except OSError:
+            changed = None
+        files.append({"rel": rel, "name": name, "active": is_active, "file": path.name, "changed": changed})
     names = [f["name"] for f in files]
     for f in files:
         if names.count(f["name"]) > 1:
@@ -232,7 +236,8 @@ def register_account_routes(app) -> None:
         data_dir = Path(app.config["DATA_DIR"])
         return list_company_files(data_dir, Path(app.config["DATABASE_PATH"]))
 
-    app.jinja_env.globals.update(company_files=files_context, mask_email=mask_email)
+    app.jinja_env.globals.update(company_files=files_context, mask_email=mask_email,
+                                 company_folder=lambda: str(Path(app.config["DATA_DIR"])))
 
     # ------------------------------------------------------------ login page data
     @app.context_processor

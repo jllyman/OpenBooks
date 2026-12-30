@@ -863,26 +863,11 @@ def register_routes(app):
 
     @app.get("/")
     def dashboard():
+        # Three tabs: The Work (default), The Money, The Reports.
+        from .dashboard import dashboard_context, pick_tab
+
         with get_session() as session:
-            snapshot = dashboard_snapshot(session)
-            recent_invoices = session.query(Invoice).order_by(Invoice.issue_date.desc()).limit(5).all()
-            recent_bills = session.query(Bill).order_by(Bill.due_date.asc()).limit(5).all()
-            jobs = session.query(Job).order_by(Job.due_date.asc()).limit(5).all()
-            tickets = session.query(Ticket).order_by(Ticket.due_date.asc(), Ticket.opened_date.desc()).limit(5).all()
-            from .schedule import todays_schedule
-            schedule = todays_schedule(session)
-            return render_template(
-                "dashboard.html",
-                schedule=schedule,
-                snapshot=snapshot,
-                recent_invoices=recent_invoices,
-                recent_bills=recent_bills,
-                jobs=jobs,
-                tickets=tickets,
-                invoice_total=invoice_total,
-                invoice_paid=invoice_paid,
-                bill_paid=bill_paid,
-            )
+            return render_template("dashboard.html", **dashboard_context(session, pick_tab(request.args.get("tab"))))
 
     @app.get("/settings")
     @app.get("/settings/<section>")

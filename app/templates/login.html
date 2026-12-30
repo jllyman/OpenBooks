@@ -17,23 +17,36 @@
 </form>
 <p class="login-links"><a class="text-link" href="{{ url_for('forgot_password') }}" data-forgot-link>Forgot password?</a></p>
 
-<details class="login-files"{% if files|length > 1 %} open{% endif %}>
-    <summary>Company files</summary>
-    {% if files|length > 1 %}
-        <form method="post" action="{{ url_for('switch_company_file') }}" class="login-file-switch">
-            <label>Open
-                <select name="file">
-                    {% for file in files %}<option value="{{ file.rel }}" {% if file.active %}selected{% endif %}>{{ file.name }}</option>{% endfor %}
-                </select>
-            </label>
-            <button type="submit" class="secondary small-button">Switch</button>
-        </form>
+<section class="login-files">
+    <h3>Company files <span class="muted small">({{ files|length }})</span></h3>
+    {% if files %}
+        <ul class="login-file-list">
+            {% for file in files %}
+                <li>
+                    {% if file.active %}
+                        <div class="login-file is-active" aria-current="true">
+                            <span class="login-file-name"><strong>{{ file.name }}</strong><span class="muted small">{{ file.file }}{% if file.changed %} &middot; changed {{ file.changed.strftime('%b') }} {{ file.changed.day }}, {{ file.changed.year }}{% endif %}</span></span>
+                            <span class="badge">Signing in</span>
+                        </div>
+                    {% else %}
+                        <form method="post" action="{{ url_for('switch_company_file') }}">
+                            <input type="hidden" name="file" value="{{ file.rel }}">
+                            <button type="submit" class="login-file" title="Switch to {{ file.name }}">
+                                <span class="login-file-name"><strong>{{ file.name }}</strong><span class="muted small">{{ file.file }}{% if file.changed %} &middot; changed {{ file.changed.strftime('%b') }} {{ file.changed.day }}, {{ file.changed.year }}{% endif %}</span></span>
+                                <span class="text-link small">Open &rsaquo;</span>
+                            </button>
+                        </form>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
     {% endif %}
+    <p class="muted small login-folder" title="{{ company_folder() }}">In {{ company_folder() }}</p>
     <div class="inline-actions">
         <a class="button-link secondary small" href="{{ url_for('new_company_file') }}"><span class="icon icon-plus"></span>New company file</a>
         <a class="button-link secondary small" href="{{ url_for('open_other_file') }}">Open another file</a>
     </div>
-</details>
+</section>
 <script>
     (() => {
         const select = document.querySelector("[data-login-user]");

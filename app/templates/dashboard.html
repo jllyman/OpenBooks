@@ -1,25 +1,52 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="page-head">
+<section class="page-head dash-head">
     <div>
-        <p class="eyebrow">Workflow dashboard</p>
+        <p class="eyebrow">{{ today.strftime('%A, %B') }} {{ today.day }}</p>
         <h2>Good to see you{% if current_user %}, {{ current_user.display_name }}{% endif %}.</h2>
     </div>
-    <div class="page-actions">
-        <a class="button-link" href="{{ url_for('start_job') }}"><span class="icon icon-plus"></span>Start a job</a>
-        <a class="button-link secondary" href="{{ url_for('new_appointment') }}"><span class="icon icon-calendar"></span>Book a visit</a>
-        <a class="text-link" href="{{ url_for('finance') }}">Record money</a>
-        <a class="text-link" href="{{ url_for('tax_report') }}">Tax report</a>
-    </div>
+</section>
+
+<nav class="dash-tabs" aria-label="Dashboard">
+    {% for key, label in tabs %}
+        <a href="{{ url_for('dashboard', tab=key) if key != 'work' else url_for('dashboard') }}" class="{% if tab == key %}active{% endif %}" {% if tab == key %}aria-current="page"{% endif %}>
+            <span class="icon {{ {'work': 'icon-tool', 'money': 'icon-money', 'reports': 'icon-reports'}[key] }}"></span>{{ label }}
+            {% if badges.get(key) %}<span class="dash-tab-badge warn" title="Overdue invoices and bills">{{ badges[key] }}</span>{% endif %}
+        </a>
+    {% endfor %}
+</nav>
+
+{% macro flow(title, steps) %}
+    <article class="workflow-lane">
+        <h3>{{ title }}</h3>
+        <div class="workflow-row">
+            {% for url, icon, name, hint in steps %}
+                <a class="workflow-step" href="{{ url }}"><span class="icon {{ icon }}"></span><strong>{{ name }}</strong><em>{{ hint }}</em></a>
+            {% endfor %}
+        </div>
+    </article>
+{% endmacro %}
+
+{# ======================================================================= THE WORK #}
+{% if tab == "work" %}
+<section class="dash-actions">
+    <a class="button-link" href="{{ url_for('start_job') }}"><span class="icon icon-plus"></span>Start a job</a>
+    <a class="button-link secondary" href="{{ url_for('new_appointment') }}"><span class="icon icon-calendar"></span>Book a visit</a>
+    <a class="button-link secondary" href="{{ url_for('work_calendar') }}"><span class="icon icon-calendar"></span>Work calendar</a>
+    <a class="button-link secondary" href="{{ url_for('reminders') }}"><span class="icon icon-phone"></span>Reminders{% if schedule.to_remind %} <span class="dash-tab-badge warn">{{ schedule.to_remind }}</span>{% endif %}</a>
+</section>
+
+<section class="card-grid dash-stats">
+    <a class="stat-card" href="{{ url_for('work_calendar') }}"><span class="icon icon-calendar"></span><p>Visits today</p><strong>{{ visits_today }}</strong></a>
+    <a class="stat-card" href="{{ url_for('jobs') }}"><span class="icon icon-jobs"></span><p>Active jobs</p><strong>{{ job_count }}</strong></a>
+    <a class="stat-card" href="{{ url_for('tickets') }}"><span class="icon icon-ticket"></span><p>Open tickets</p><strong>{{ ticket_count }}</strong></a>
+    <a class="stat-card{% if ready_total %} stat-attention{% endif %}" href="#ready"><span class="icon icon-invoices"></span><p>Ready to bill</p><strong>{{ ready_total|currency }}</strong></a>
 </section>
 
 <section class="panel today-panel">
     <div class="panel-head">
-        <h3><span class="icon icon-calendar"></span>Today, {{ today.strftime('%A %B') }} {{ today.day }}</h3>
-        <div class="inline-actions">
-            <a class="text-link small" href="{{ url_for('work_calendar') }}">Work calendar</a>
-            <a class="text-link small" href="{{ url_for('billing_calendar_page') }}">Billing calendar</a>
-        </div>
+        <h3><span class="icon icon-calendar"></span>Today's schedule</h3>
+        <a class="text-link small" href="{{ url_for('work_calendar') }}">Open the work calendar</a>
     </div>
     {% if schedule.visits %}
         <ul class="today-list">
@@ -40,107 +67,277 @@
     <div class="today-notes">
         {% for block in schedule.away %}<span class="badge">{{ block.technician }} away{% if block.reason %}: {{ block.reason }}{% endif %}</span>{% endfor %}
         {% if schedule.to_remind %}<a class="badge badge-warn" href="{{ url_for('reminders') }}">{{ schedule.to_remind }} to remind for tomorrow</a>{% endif %}
-        {% if schedule.late_invoices %}<a class="badge badge-warn" href="{{ url_for('billing_calendar_page') }}">{{ schedule.late_invoices }} overdue invoice{{ '' if schedule.late_invoices == 1 else 's' }}</a>{% endif %}
-        {% if schedule.late_bills %}<a class="badge badge-warn" href="{{ url_for('billing_calendar_page') }}">{{ schedule.late_bills }} overdue bill{{ '' if schedule.late_bills == 1 else 's' }}</a>{% endif %}
     </div>
 </section>
 
-<section class="card-grid">
-    <article class="stat-card"><span class="icon icon-invoices"></span><p>Open AR</p><strong>{{ snapshot.ar_open|currency }}</strong></article>
-    <article class="stat-card"><span class="icon icon-receipt"></span><p>Open AP</p><strong>{{ snapshot.ap_open|currency }}</strong></article>
-    <article class="stat-card"><span class="icon icon-money"></span><p>Income</p><strong>{{ snapshot.revenue|currency }}</strong></article>
-    <article class="stat-card"><span class="icon icon-finance"></span><p>Expenses</p><strong>{{ snapshot.expenses|currency }}</strong></article>
-    <article class="stat-card"><span class="icon icon-jobs"></span><p>Active jobs</p><strong>{{ snapshot.active_jobs }}</strong></article>
-    <article class="stat-card"><span class="icon icon-ticket"></span><p>Open tickets</p><strong>{{ snapshot.open_tickets }}</strong></article>
+<section class="dash-columns">
+    <article class="panel">
+        <div class="panel-head">
+            <h3><span class="icon icon-jobs"></span>Jobs in progress</h3>
+            <a class="text-link small" href="{{ url_for('jobs') }}">All {{ job_count }}</a>
+        </div>
+        {% if job_rows %}
+            <ul class="dash-list">
+                {% for row in job_rows %}
+                    {% set job = row.job %}
+                    {% set step = row.next %}
+                    <li>
+                        <a href="{{ url_for('edit_job', job_id=job.id) }}">
+                            <span class="dash-list-main">
+                                <strong>{{ job.name }}</strong>
+                                <span class="muted small">{{ job.customer.name if job.customer else "" }}{% if job.due_date %} &middot; <span class="{{ 'late-text' if row.late else '' }}">due {{ job.due_date.strftime('%b') }} {{ job.due_date.day }}</span>{% endif %}</span>
+                            </span>
+                            <span class="dash-list-side">
+                                {% if step %}
+                                    <span class="badge {{ 'badge-warn' if step.action in ['invoice', 'draft'] else '' }}">{{ {'invoice': 'Ready to bill', 'draft': 'Draft invoice waiting', 'payment': 'Waiting on payment', 'quote': 'Needs a quote', 'work': 'Log the work'}[step.action] }}</span>
+                                {% endif %}
+                                <span class="status-pill status-{{ job.status|lower|replace(' ', '-') }}">{{ job.status }}</span>
+                            </span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">No active jobs. <a class="text-link" href="{{ url_for('start_job') }}">Start one</a></p>
+        {% endif %}
+    </article>
+
+    <article class="panel" id="ready">
+        <div class="panel-head">
+            <h3><span class="icon icon-invoices"></span>Ready to bill</h3>
+            {% if ready_total %}<span class="badge badge-warn">{{ ready_total|currency }}</span>{% endif %}
+        </div>
+        {% if ready %}
+            <ul class="dash-list">
+                {% for row in ready %}
+                    <li>
+                        <a href="{{ url_for('build_job_invoice', job_id=row.job.id) }}">
+                            <span class="dash-list-main">
+                                <strong>{{ row.job.name }}</strong>
+                                <span class="muted small">{{ row.job.customer.name if row.job.customer else "" }} &middot;
+                                    {% if row.work %}{{ row.work|currency }} of work{% endif %}{% if row.work and row.quotes %} + {% endif %}{% if row.quotes %}{{ row.quotes|length }} accepted quote{{ 's' if row.quotes|length != 1 else '' }}{% endif %}</span>
+                            </span>
+                            <span class="dash-list-side"><strong>{{ row.total|currency }}</strong><span class="text-link small">Build invoice &rsaquo;</span></span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">Nothing waiting to be billed. Logged labor and parts show up here until they're on an invoice.</p>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-head">
+            <h3><span class="icon icon-ticket"></span>Open tickets</h3>
+            <a class="text-link small" href="{{ url_for('tickets') }}">All {{ ticket_count }}</a>
+        </div>
+        {% if ticket_rows %}
+            <ul class="dash-list">
+                {% for row in ticket_rows %}
+                    {% set t = row.ticket %}
+                    <li>
+                        <a href="{{ url_for('edit_ticket', ticket_id=t.id) }}">
+                            <span class="dash-list-main">
+                                <strong>{{ t.ticket_number }} &middot; {{ t.subject }}</strong>
+                                <span class="muted small">{{ t.customer.name if t.customer else "" }}{% if t.assigned_to %} &middot; {{ t.assigned_to }}{% endif %}{% if t.due_date %} &middot; <span class="{{ 'late-text' if row.late else '' }}">due {{ t.due_date.strftime('%b') }} {{ t.due_date.day }}</span>{% endif %}</span>
+                            </span>
+                            <span class="dash-list-side">
+                                {% if t.priority and t.priority not in ['Normal', 'Low'] %}<span class="status-pill status-{{ t.priority|lower }}">{{ t.priority }}</span>{% endif %}
+                                <span class="status-pill status-{{ t.status|lower|replace(' ', '-') }}">{{ t.status }}</span>
+                            </span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">No open tickets.</p>
+        {% endif %}
+    </article>
+</section>
+
+<section class="workflow-board single">
+    {{ flow("Production flow", [
+        (url_for('start_job'), 'icon-plus', 'Start a job', 'Customer, job and ticket in one go'),
+        (url_for('jobs'), 'icon-jobs', 'Jobs', 'Quotes, work log and invoices per job'),
+        (url_for('tickets'), 'icon-ticket', 'Tickets', 'Automotive and IT requests'),
+        (url_for('work_calendar'), 'icon-calendar', 'Schedule', 'Visits, time off and due dates'),
+        (url_for('time_off'), 'icon-clock', 'Time off', 'Who is away'),
+        (url_for('settings', section='departments'), 'icon-departments', 'Departments', 'Job fields per department'),
+    ]) }}
+</section>
+
+{# ======================================================================= THE MONEY #}
+{% elif tab == "money" %}
+<section class="dash-actions">
+    <a class="button-link" href="{{ url_for('payments') }}"><span class="icon icon-payments"></span>Record a payment</a>
+    <a class="button-link secondary" href="{{ url_for('invoices') }}"><span class="icon icon-invoices"></span>New invoice</a>
+    <a class="button-link secondary" href="{{ url_for('bills') }}"><span class="icon icon-receipt"></span>Enter a bill</a>
+    <a class="button-link secondary" href="{{ url_for('finance') }}"><span class="icon icon-money"></span>Income or expense</a>
+    <a class="button-link secondary" href="{{ url_for('billing_calendar_page') }}"><span class="icon icon-calendar"></span>Billing calendar</a>
+</section>
+
+<section class="card-grid dash-stats">
+    <a class="stat-card" href="#receivables"><span class="icon icon-invoices"></span><p>Owed to you</p><strong>{{ snapshot.ar_open|currency }}</strong></a>
+    <a class="stat-card{% if overdue_total %} stat-danger{% endif %}" href="{{ url_for('billing_calendar_page') }}"><span class="icon icon-clock"></span><p>Overdue{% if overdue_count %} ({{ overdue_count }}){% endif %}</p><strong>{{ overdue_total|currency }}</strong></a>
+    <a class="stat-card" href="#payables"><span class="icon icon-receipt"></span><p>You owe</p><strong>{{ snapshot.ap_open|currency }}</strong></a>
+    <a class="stat-card" href="{{ url_for('reports', range='this_month') }}"><span class="icon icon-money"></span><p>Income this month</p><strong>{{ month.revenue|currency }}</strong></a>
+    <a class="stat-card" href="{{ url_for('reports', range='this_month') }}"><span class="icon icon-finance"></span><p>Expenses this month</p><strong>{{ month.expenses|currency }}</strong></a>
+</section>
+
+<section class="dash-columns">
+    <article class="panel" id="receivables">
+        <div class="panel-head">
+            <h3><span class="icon icon-invoices"></span>Waiting to be paid</h3>
+            <a class="text-link small" href="{{ url_for('invoices') }}">All invoices</a>
+        </div>
+        {% if receivables %}
+            <ul class="dash-list">
+                {% for row in receivables %}
+                    {% set i = row.invoice %}
+                    <li>
+                        <a href="{{ url_for('edit_invoice', invoice_id=i.id) }}">
+                            <span class="dash-list-main">
+                                <strong>{{ i.invoice_number }} &middot; {{ i.customer.name if i.customer else "" }}</strong>
+                                <span class="muted small">{% if row.days_late %}<span class="late-text">{{ row.days_late }} day{{ '' if row.days_late == 1 else 's' }} late</span>{% elif i.due_date %}due {{ i.due_date.strftime('%b') }} {{ i.due_date.day }}{% endif %}</span>
+                            </span>
+                            <span class="dash-list-side"><strong>{{ row.balance|currency }}</strong>{% if row.days_late %}<span class="status-pill status-overdue">Overdue</span>{% endif %}</span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+            {% if receivable_count > receivables|length %}<p class="muted small">and {{ receivable_count - receivables|length }} more</p>{% endif %}
+        {% else %}
+            <p class="muted">Nobody owes you anything right now.</p>
+        {% endif %}
+    </article>
+
+    <article class="panel" id="payables">
+        <div class="panel-head">
+            <h3><span class="icon icon-receipt"></span>Bills to pay</h3>
+            {% if due_soon_total %}<span class="badge badge-warn">{{ due_soon_total|currency }} due within a week</span>{% endif %}
+        </div>
+        {% if payables %}
+            <ul class="dash-list">
+                {% for row in payables %}
+                    {% set b = row.bill %}
+                    <li>
+                        <a href="{{ url_for('edit_bill', bill_id=b.id) }}">
+                            <span class="dash-list-main">
+                                <strong>{{ b.vendor_name }}{% if b.reference %} &middot; {{ b.reference }}{% endif %}</strong>
+                                <span class="muted small">{% if b.due_date %}<span class="{{ 'late-text' if row.late else '' }}">due {{ b.due_date.strftime('%b') }} {{ b.due_date.day }}</span>{% endif %}</span>
+                            </span>
+                            <span class="dash-list-side"><strong>{{ row.balance|currency }}</strong>{% if row.late %}<span class="status-pill status-overdue">Overdue</span>{% endif %}</span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">No unpaid bills.</p>
+        {% endif %}
+    </article>
+
+    <article class="panel">
+        <div class="panel-head">
+            <h3><span class="icon icon-quotes"></span>Quotes waiting on customers</h3>
+            <a class="text-link small" href="{{ url_for('quotes') }}">All quotes</a>
+        </div>
+        {% if quote_rows %}
+            <ul class="dash-list">
+                {% for row in quote_rows %}
+                    {% set q = row.quote %}
+                    <li>
+                        <a href="{{ url_for('edit_quote', quote_id=q.id) }}">
+                            <span class="dash-list-main">
+                                <strong>{{ q.quote_number }} &middot; {{ q.customer.name if q.customer else "" }}</strong>
+                                <span class="muted small">{{ "Draft, not sent yet" if q.status == "Draft" else "Sent" }}{% if q.valid_until %} &middot; <span class="{{ 'late-text' if row.expired else '' }}">{{ 'expired' if row.expired else 'good until' }} {{ q.valid_until.strftime('%b') }} {{ q.valid_until.day }}</span>{% endif %}</span>
+                            </span>
+                            <span class="dash-list-side"><strong>{{ row.total|currency }}</strong></span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">No open quotes.</p>
+        {% endif %}
+    </article>
 </section>
 
 <section class="workflow-board">
-    <article class="workflow-lane">
-        <h3>Sales flow</h3>
-        <div class="workflow-row">
-            <a class="workflow-step" href="{{ url_for('customers') }}"><span class="icon icon-customers"></span><strong>Customers</strong><em>Start or update contact info</em></a>
-            <a class="workflow-step" href="{{ url_for('quotes') }}"><span class="icon icon-quotes"></span><strong>Quotes</strong><em>Price the work</em></a>
-            <a class="workflow-step" href="{{ url_for('invoices') }}"><span class="icon icon-invoices"></span><strong>Invoices</strong><em>Bill completed work</em></a>
-            <a class="workflow-step" href="{{ url_for('payments') }}"><span class="icon icon-payments"></span><strong>Payments</strong><em>Apply money received</em></a>
-        </div>
-    </article>
+    {{ flow("Sales flow", [
+        (url_for('customers'), 'icon-customers', 'Customers', 'Contact info and history'),
+        (url_for('quotes'), 'icon-quotes', 'Quotes', 'Price the work'),
+        (url_for('invoices'), 'icon-invoices', 'Invoices', 'Bill completed work'),
+        (url_for('payments'), 'icon-payments', 'Payments', 'Apply money received'),
+    ]) }}
+    {{ flow("Vendor and expense flow", [
+        (url_for('bills'), 'icon-receipt', 'Bills', 'Track what you owe'),
+        (url_for('payments'), 'icon-payments', 'Pay bills', 'Record outgoing payments'),
+        (url_for('finance'), 'icon-finance', 'Expenses', 'Capture quick receipts'),
+        (url_for('billing_calendar_page'), 'icon-calendar', 'Billing calendar', 'What is due when'),
+    ]) }}
+</section>
 
-    <article class="workflow-lane">
-        <h3>Production flow</h3>
-        <div class="workflow-row">
-            <a class="workflow-step" href="{{ url_for('jobs') }}"><span class="icon icon-jobs"></span><strong>Jobs</strong><em>Track status, files, settings</em></a>
-            <a class="workflow-step" href="{{ url_for('tickets') }}"><span class="icon icon-ticket"></span><strong>Tickets</strong><em>Automotive and IT requests</em></a>
-            <a class="workflow-step" href="{{ url_for('settings', section='departments') }}"><span class="icon icon-departments"></span><strong>Departments</strong><em>Define job fields</em></a>
-            <a class="workflow-step" href="{{ url_for('finance') }}"><span class="icon icon-money"></span><strong>Job costs</strong><em>Record materials and expenses</em></a>
-        </div>
-    </article>
+{# ======================================================================= THE REPORTS #}
+{% else %}
+<section class="dash-actions">
+    <a class="button-link" href="{{ url_for('reports') }}"><span class="icon icon-reports"></span>Open reports</a>
+    <a class="button-link secondary" href="{{ url_for('tax_report') }}"><span class="icon icon-reports"></span>Tax report {{ this_year }}</a>
+    <a class="button-link secondary" href="{{ url_for('backups') }}"><span class="icon icon-settings"></span>Backups</a>
+</section>
 
-    <article class="workflow-lane">
-        <h3>Vendor and expense flow</h3>
-        <div class="workflow-row">
-            <a class="workflow-step" href="{{ url_for('bills') }}"><span class="icon icon-receipt"></span><strong>Bills</strong><em>Track payable invoices</em></a>
-            <a class="workflow-step" href="{{ url_for('payments') }}"><span class="icon icon-payments"></span><strong>Pay bills</strong><em>Record outgoing payments</em></a>
-            <a class="workflow-step" href="{{ url_for('finance') }}"><span class="icon icon-finance"></span><strong>Expenses</strong><em>Capture quick receipts</em></a>
-        </div>
-    </article>
+<section class="panel">
+    <div class="panel-head">
+        <h3><span class="icon icon-reports"></span>Profit at a glance</h3>
+        <span class="muted small">Income before sales tax, less bills and expenses</span>
+    </div>
+    <div class="period-grid">
+        {% for p in periods %}
+            <a class="period-card" href="{{ url_for('reports', range=p.key) }}">
+                <span class="eyebrow">{{ p.label }}</span>
+                <strong class="{{ 'late-text' if p.report.gross_profit < 0 else '' }}">{{ p.report.gross_profit|currency }}</strong>
+                <span class="period-line"><span>Income</span><span>{{ p.report.revenue|currency }}</span></span>
+                <span class="period-line"><span>Expenses</span><span>{{ p.report.expenses|currency }}</span></span>
+                <span class="period-line muted"><span>Sales tax billed</span><span>{{ p.report.sales_tax_billed|currency }}</span></span>
+            </a>
+        {% endfor %}
+    </div>
+</section>
 
-    <article class="workflow-lane">
-        <h3>Review and tax flow</h3>
-        <div class="workflow-row">
-            <a class="workflow-step" href="{{ url_for('accounting') }}"><span class="icon icon-finance"></span><strong>Accounts</strong><em>Maintain chart of accounts</em></a>
-            <a class="workflow-step" href="{{ url_for('reports') }}"><span class="icon icon-reports"></span><strong>Reports</strong><em>Review performance</em></a>
-            <a class="workflow-step" href="{{ url_for('tax_report') }}"><span class="icon icon-reports"></span><strong>Tax report</strong><em>Income and expense summary</em></a>
-        </div>
+<section class="card-grid dash-stats">
+    <a class="stat-card" href="{{ url_for('reports') }}"><span class="icon icon-invoices"></span><p>Owed to you</p><strong>{{ ar_open|currency }}</strong></a>
+    <a class="stat-card" href="{{ url_for('reports') }}"><span class="icon icon-receipt"></span><p>You owe</p><strong>{{ ap_open|currency }}</strong></a>
+    <a class="stat-card" href="{{ url_for('jobs') }}"><span class="icon icon-jobs"></span><p>Open job estimates</p><strong>{{ pipeline|currency }}</strong></a>
+</section>
+
+<section class="dash-columns two">
+    <article class="panel">
+        <h3><span class="icon icon-reports"></span>Reports</h3>
+        <ul class="dash-list">
+            <li><a href="{{ url_for('reports') }}"><span class="dash-list-main"><strong>Profit and loss, aging, jobs</strong><span class="muted small">Pick any date range; print or save as PDF</span></span><span class="dash-list-side">&rsaquo;</span></a></li>
+            <li><a href="{{ url_for('tax_report') }}"><span class="dash-list-main"><strong>Tax report</strong><span class="muted small">Income and expenses by tax category, cash or accrual</span></span><span class="dash-list-side">&rsaquo;</span></a></li>
+            <li><a href="{{ url_for('accounting') }}"><span class="dash-list-main"><strong>Accounting</strong><span class="muted small">Chart of accounts</span></span><span class="dash-list-side">&rsaquo;</span></a></li>
+            <li><a href="{{ url_for('billing_calendar_page') }}"><span class="dash-list-main"><strong>Billing calendar</strong><span class="muted small">What's due when, and what's overdue</span></span><span class="dash-list-side">&rsaquo;</span></a></li>
+        </ul>
+    </article>
+    <article class="panel">
+        <h3><span class="icon icon-finance"></span>Exports and backups</h3>
+        <ul class="dash-list">
+            {% for kind, label in [("invoices", "Invoices"), ("payments", "Payments"), ("bills", "Bills"), ("transactions", "Income and expenses"), ("customers", "Customers")] %}
+                <li><a href="{{ url_for('export_csv', kind=kind) }}"><span class="dash-list-main"><strong>{{ label }}</strong><span class="muted small">Spreadsheet (CSV) for your accountant or Excel</span></span><span class="dash-list-side">Download</span></a></li>
+            {% endfor %}
+            <li><a href="{{ url_for('backups') }}"><span class="dash-list-main"><strong>Backups</strong><span class="muted small">Back up now, or download the whole company file</span></span><span class="dash-list-side">&rsaquo;</span></a></li>
+        </ul>
     </article>
 </section>
 
-<section class="dashboard-queues">
-    <article class="panel">
-        <h3>Receivables</h3>
-        <table>
-            <tr><th>No.</th><th>Customer</th><th>Open</th></tr>
-            {% for invoice in recent_invoices %}
-                <tr><td><a class="table-link" href="{{ url_for('edit_invoice', invoice_id=invoice.id) }}">{{ invoice.invoice_number }}</a></td><td>{{ invoice.customer.name }}</td><td>{{ invoice_balance(invoice)|currency }}</td></tr>
-            {% else %}
-                <tr><td colspan="3">No invoices yet.</td></tr>
-            {% endfor %}
-        </table>
-    </article>
-
-    <article class="panel">
-        <h3>Payables</h3>
-        <table>
-            <tr><th>Vendor</th><th>Due</th><th>Open</th></tr>
-            {% for bill in recent_bills %}
-                <tr><td>{{ bill.vendor_name }}</td><td>{{ bill.due_date }}</td><td>{{ bill_balance(bill)|currency }}</td></tr>
-            {% else %}
-                <tr><td colspan="3">No bills yet.</td></tr>
-            {% endfor %}
-        </table>
-    </article>
-
-    <article class="panel">
-        <h3>Job queue</h3>
-        <table>
-            <tr><th>Job</th><th>Status</th><th>Due</th></tr>
-            {% for job in jobs %}
-                <tr><td><a class="table-link" href="{{ url_for('edit_job', job_id=job.id) }}">{{ job.name }}</a><br><span class="muted small">{{ job.customer.name }}</span></td><td><span class="status-pill status-{{ job.status|lower|replace(' ', '-') }}">{{ job.status }}</span></td><td>{{ job.due_date or "-" }}</td></tr>
-            {% else %}
-                <tr><td colspan="3">No jobs yet.</td></tr>
-            {% endfor %}
-        </table>
-    </article>
-
-    <article class="panel">
-        <h3>Ticket queue</h3>
-        <table>
-            <tr><th>No.</th><th>Status</th><th>Due</th></tr>
-            {% for ticket in tickets %}
-                <tr><td><a class="table-link" href="{{ url_for('edit_ticket', ticket_id=ticket.id) }}">{{ ticket.ticket_number }}</a></td><td>{{ ticket.status }}</td><td>{{ ticket.due_date or "-" }}</td></tr>
-            {% else %}
-                <tr><td colspan="3">No tickets yet.</td></tr>
-            {% endfor %}
-        </table>
-    </article>
+<section class="workflow-board single">
+    {{ flow("Review and tax flow", [
+        (url_for('reports'), 'icon-reports', 'Reports', 'Review performance'),
+        (url_for('tax_report'), 'icon-reports', 'Tax report', 'Income and expense summary'),
+        (url_for('accounting'), 'icon-finance', 'Accounts', 'Maintain chart of accounts'),
+        (url_for('backups'), 'icon-settings', 'Backups', 'Keep a safe copy'),
+    ]) }}
 </section>
+{% endif %}
 {% endblock %}
