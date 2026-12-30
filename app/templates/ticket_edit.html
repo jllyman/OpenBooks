@@ -13,7 +13,7 @@
 <section class="panel ticket-links">
     <div class="panel-head">
         <h3><span class="icon icon-ticket"></span>Where this ticket stands</h3>
-        {% if links.current %}<span class="muted small">Next: {{ {'customer': 'choose the customer', 'job': 'put it on a job', 'work': 'log the work', 'invoice': 'bill it', 'paid': 'record the payment'}[links.current] }}</span>{% else %}<span class="badge badge-ok">All done</span>{% endif %}
+        {% if links.current %}<span class="muted small">Next: {{ {'customer': 'choose the customer', 'work': 'log the work', 'invoice': ('check and send the draft invoice' if links.has_drafts and not links.ready_to_bill else 'bill this ticket'), 'paid': 'record the payment'}[links.current] }}</span>{% else %}<span class="badge badge-ok">All done</span>{% endif %}
     </div>
     <ol class="ticket-flow">
         {% for step in links.steps %}
@@ -46,7 +46,7 @@
                 </form>
             {% else %}
                 <strong class="muted">Not on a job</strong>
-                <span class="muted small">A job collects the quote, work and invoice.</span>
+                <span class="muted small">Optional. Use a job when one piece of work has several tickets, a quote or drawings.</span>
                 <form method="post" action="{{ url_for('make_job_from_ticket', ticket_id=ticket.id) }}">
                     <button type="submit" class="small-button"{% if not ticket.customer %} disabled title="Choose the customer first"{% endif %}><span class="icon icon-plus"></span>Make a new job</button>
                 </form>
@@ -85,7 +85,7 @@
                 <span class="muted small">No quote. Optional: price it before you start.</span>
                 <form method="post" action="{{ url_for('new_job_quote', job_id=links.job.id) }}"><button type="submit" class="secondary small-button">Make a quote</button></form>
             {% else %}
-                <span class="muted small">Put the ticket on a job to quote it.</span>
+                <span class="muted small">Optional. To quote first, put the ticket on a job.</span>
             {% endif %}
         </div>
 
@@ -103,13 +103,17 @@
         <div class="link-card{% if links.current in ['invoice', 'paid'] %} is-next{% endif %}">
             <span class="eyebrow">Invoice</span>
             {% for row in links.invoices %}
-                <a class="table-link" href="{{ url_for('edit_invoice', invoice_id=row.invoice.id) }}">{{ row.invoice.invoice_number }}</a>
+                <a class="table-link" href="{{ url_for('edit_invoice', invoice_id=row.invoice.id) }}"><strong>{{ row.invoice.invoice_number }}</strong></a>
                 <span class="muted small">{{ row.invoice.status }}{% if row.balance is not none %} &middot; {{ row.balance|currency }} open{% endif %}</span>
             {% endfor %}
-            {% if links.job and links.ready_to_bill %}
-                <a class="button-link small" href="{{ url_for('build_job_invoice', job_id=links.job.id) }}">Build invoice</a>
+            {% if links.ready_to_bill %}
+                {% if ticket.customer %}
+                    <a class="button-link small" href="{{ url_for('build_ticket_invoice', ticket_id=ticket.id) }}"><span class="icon icon-invoices"></span>Bill this ticket</a>
+                {% else %}
+                    <span class="muted small">Choose the customer first to bill it.</span>
+                {% endif %}
             {% elif not links.invoices %}
-                <span class="muted small">{{ "Log work first." if links.job else "Put the ticket on a job to bill it." }}</span>
+                <span class="muted small">Log labor or parts first, then bill it here.</span>
             {% endif %}
         </div>
 

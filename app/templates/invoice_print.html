@@ -39,6 +39,15 @@
         <p class="eyebrow">Work</p>
         <p>Department: {{ invoice.department.name if invoice.department else "-" }}</p>
         <p>Job: {{ invoice.job.name if invoice.job else "-" }}</p>
+        {% if invoice.linked_ticket %}
+            {% set t = invoice.linked_ticket %}
+            <p>Ticket: {{ t.ticket_number }}{% if t.subject %} - {{ t.subject }}{% endif %}</p>
+            {% set vehicle = [t.vehicle_year, t.vehicle_make, t.vehicle_model]|select|join(" ") %}
+            {% if vehicle %}<p>Vehicle: {{ vehicle }}{% if t.vehicle_plate %} &middot; Plate {{ t.vehicle_plate }}{% endif %}{% if t.vehicle_mileage %} &middot; {{ t.vehicle_mileage }} mi{% endif %}</p>{% endif %}
+            {% if t.vehicle_vin %}<p>VIN: {{ t.vehicle_vin }}</p>{% endif %}
+            {% set device = [t.it_device_type, t.it_system]|select|join(" - ") %}
+            {% if device or t.it_asset_tag %}<p>Device: {{ device }}{% if t.it_asset_tag %} &middot; Asset {{ t.it_asset_tag }}{% endif %}</p>{% endif %}
+        {% endif %}
     </div>
 </section>
 

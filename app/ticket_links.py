@@ -41,7 +41,7 @@ def ticket_connections(session, ticket: Ticket) -> dict:
     entries = list(ticket.work_entries)
     unbilled_amount = sum((e.amount for e in entries if unbilled(e)), Decimal("0.00"))
     quotes = list(job.quotes) if job else []
-    invoices = [i for i in (job.invoices if job else []) if i.status != "Void"]
+    invoices = ticket.billed_invoices
     counted = [i for i in invoices if invoice_counts(i)]
     owing = sum((invoice_balance(i) for i in counted), Decimal("0.00"))
     accepted_waiting = [q for q in quotes if q.status == "Accepted" and not quote_invoiced(q)]
@@ -51,15 +51,13 @@ def ticket_connections(session, ticket: Ticket) -> dict:
 
     steps = [
         {"key": "customer", "label": "Customer", "done": ticket.customer is not None},
-        {"key": "job", "label": "Job", "done": job is not None},
+        {"key": "job", "label": "Job", "done": job is not None, "optional": True},
         {"key": "quote", "label": "Quote", "done": bool(quotes), "optional": True},
         {"key": "work", "label": "Work", "done": bool(entries)},
         {"key": "invoice", "label": "Invoice", "done": bool(counted) and unbilled_amount == 0 and not accepted_waiting},
         {"key": "paid", "label": "Paid", "done": bool(counted) and owing == 0},
     ]
     current = next((s["key"] for s in steps if not s["done"] and not s.get("optional")), None)
-    if current is None and not quotes:
-        current = None  # all required steps done; the quote was optional
 
     return {
         "steps": steps,
@@ -71,6 +69,7 @@ def ticket_connections(session, ticket: Ticket) -> dict:
         "entries": len(entries),
         "unbilled_amount": unbilled_amount,
         "ready_to_bill": unbilled_amount > 0 or bool(accepted_waiting),
+        "has_drafts": any(i.status == "Draft" for i in invoices),
         "next_visit": upcoming[0] if upcoming else None,
         "visit_count": len(visits),
         "job_choices": job_choices(session, ticket),

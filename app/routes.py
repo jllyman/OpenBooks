@@ -1703,12 +1703,15 @@ def register_routes(app):
             customers = session.query(Customer).order_by(Customer.name.asc()).all()
             departments = session.query(Department).order_by(Department.name.asc()).all()
             jobs = session.query(Job).order_by(Job.name.asc()).all()
+            tickets = [t for t in session.query(Ticket).order_by(Ticket.opened_date.desc()).all()
+                       if t.customer_id in (None, invoice.customer_id) or t.id == invoice.ticket_id]
             return render_template(
                 "invoice_edit.html",
                 invoice=invoice,
                 customers=customers,
                 departments=departments,
                 jobs=jobs,
+                tickets=tickets,
                 invoice_total=invoice_total,
                 invoice_paid=invoice_paid,
             )
@@ -1748,6 +1751,12 @@ def register_routes(app):
             invoice.customer_id = int(request.form["customer_id"])
             invoice.department_id = int(request.form["department_id"]) if request.form.get("department_id") else None
             invoice.job_id = int(request.form["job_id"]) if request.form.get("job_id") else None
+            if "ticket_id" in request.form:
+                ticket = session.get(Ticket, optional_int(request.form.get("ticket_id")) or 0)
+                if ticket is not None and ticket.customer_id not in (None, invoice.customer_id):
+                    flash(f"Ticket {ticket.ticket_number} is for {ticket.customer.name}, so it wasn't linked to this invoice.")
+                else:
+                    invoice.ticket_id = ticket.id if ticket else None
             invoice.invoice_number = request.form["invoice_number"].strip()
             invoice.issue_date = parse_date(request.form["issue_date"])
             invoice.due_date = parse_date(request.form["due_date"])

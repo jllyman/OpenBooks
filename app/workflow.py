@@ -254,6 +254,37 @@ def sync_ticket_work(ticket: Ticket) -> None:
 
 # ---------------------------------------------------------------- routes
 
+def fill_invoice(invoice: Invoice, quotes: list, billed: list, notes: list) -> None:
+    """Put quotes' lines and logged work on an invoice, and mark that work billed."""
+    on_invoice = {image.filename for image in invoice.images}
+    for quote in quotes:
+        for item in quote.line_items:
+            invoice.line_items.append(
+                InvoiceLineItem(description=item.description, quantity=item.quantity,
+                                unit_price=item.unit_price, image_filename=item.image_filename)
+            )
+        for image in quote.images:
+            if image.filename not in on_invoice:
+                invoice.images.append(WorkImage(filename=image.filename, original_filename=image.original_filename, caption=image.caption))
+                on_invoice.add(image.filename)
+        if quote.status in {"Draft", "Sent"}:
+            quote.status = "Accepted"
+        if invoice.quote_id is None:
+            invoice.quote_id = quote.id
+        if quote.notes and not invoice.notes:
+            invoice.notes = quote.notes
+    for entry in billed:
+        label = "Labor" if entry.kind == "Labor" else "Part"
+        description = entry.description if entry.kind == "Part" else f"{label}: {entry.description}"
+        invoice.line_items.append(
+            InvoiceLineItem(description=description[:200], quantity=entry.quantity,
+                            unit_price=entry.unit_price, image_filename=entry.image_filename)
+        )
+        entry.invoice = invoice
+    for entry in notes:
+        entry.invoice = invoice  # reported in "Work performed", not billed
+
+
 def register_workflow_routes(app) -> None:
     from .database import invoice_total, quote_total
 
@@ -545,9 +576,13 @@ def register_workflow_routes(app) -> None:
             entries = [e for e in job.work_entries if unbilled(e)]
             accepted = [q for q in quotes if q.status == "Accepted" and not quote_invoiced(q)]
             tax_rate = accepted[0].tax_rate if accepted else (quotes[0].tax_rate if quotes else company.default_tax_rate)
+            # ?ticket=<id>: billing one ticket on this job; only its work starts ticked.
+            for_ticket = next((t for t in job.tickets if str(t.id) == request.args.get("ticket")), None)
             return render_template(
                 "job_invoice.html",
                 job=job,
+                ticket=for_ticket,
+                customer=job.customer,
                 quotes=quotes,
                 entries=entries,
                 billable_kinds=BILLABLE_KINDS,
@@ -583,38 +618,85 @@ def register_workflow_routes(app) -> None:
                 session.add(invoice)
             else:
                 invoice.tax_rate = tax_rate_from_form()
-
-            on_invoice = {image.filename for image in invoice.images}
-            for quote in quotes:
-                for item in quote.line_items:
-                    invoice.line_items.append(
-                        InvoiceLineItem(description=item.description, quantity=item.quantity,
-                                        unit_price=item.unit_price, image_filename=item.image_filename)
-                    )
-                for image in quote.images:
-                    if image.filename not in on_invoice:
-                        invoice.images.append(WorkImage(filename=image.filename, original_filename=image.original_filename, caption=image.caption))
-                        on_invoice.add(image.filename)
-                if quote.status in {"Draft", "Sent"}:
-                    quote.status = "Accepted"
-                if invoice.quote_id is None:
-                    invoice.quote_id = quote.id
-                if quote.notes and not invoice.notes:
-                    invoice.notes = quote.notes
-            for entry in billed:
-                label = "Labor" if entry.kind == "Labor" else "Part"
-                description = entry.description if entry.kind == "Part" else f"{label}: {entry.description}"
-                invoice.line_items.append(
-                    InvoiceLineItem(description=description[:200], quantity=entry.quantity,
-                                    unit_price=entry.unit_price, image_filename=entry.image_filename)
-                )
-                entry.invoice = invoice
-            for entry in notes:
-                entry.invoice = invoice  # reported in "Work performed", not billed
+            # Which ticket this bills: the one asked for, or the only ticket the ticked work came from.
+            ticket = next((t for t in job.tickets if str(t.id) == request.form.get("ticket_id")), None)
+            sources = {e.ticket_id for e in billed + notes}
+            if ticket is None and len(sources) == 1 and None not in sources:
+                ticket = next((t for t in job.tickets if t.id in sources), None)
+            if ticket is not None and invoice.ticket_id is None:
+                invoice.ticket_id = ticket.id
+            fill_invoice(invoice, quotes, billed, notes)
             session.flush()
             invoice_id, number = invoice.id, invoice.invoice_number
         flash(f"Invoice {number} is ready as a draft. Check it, print it, then set it to Sent.")
         return redirect(url_for("edit_invoice", invoice_id=invoice_id))
+
+    # ------------------------------------------------------------ bill a ticket
+    @app.get("/tickets/<int:ticket_id>/invoice")
+    def build_ticket_invoice(ticket_id: int):
+        with get_session() as session:
+            ticket = session.get(Ticket, ticket_id)
+            if ticket is None:
+                return redirect(url_for("tickets"))
+            if ticket.job_id:  # the job's invoice page, with only this ticket's work ticked
+                return redirect(url_for("build_job_invoice", job_id=ticket.job_id, ticket=ticket.id))
+            if not ticket.customer_id:
+                flash("Choose the customer on this ticket and save it first, so the invoice knows who to bill.")
+                return redirect(url_for("edit_ticket", ticket_id=ticket_id))
+            company = get_company_settings(session)
+            return render_template(
+                "job_invoice.html",
+                job=None,
+                ticket=ticket,
+                customer=ticket.customer,
+                quotes=[],
+                entries=[e for e in ticket.work_entries if unbilled(e)],
+                billable_kinds=BILLABLE_KINDS,
+                drafts=[i for i in ticket.invoices if i.status == "Draft"],
+                tax_rate=company.default_tax_rate or 0,
+            )
+
+    @app.post("/tickets/<int:ticket_id>/invoice")
+    def create_ticket_invoice(ticket_id: int):
+        from .routes import tax_rate_from_form
+
+        with get_session() as session:
+            ticket = session.get(Ticket, ticket_id)
+            if ticket is None:
+                return redirect(url_for("tickets"))
+            if ticket.job_id or not ticket.customer_id:
+                return redirect(url_for("build_ticket_invoice", ticket_id=ticket_id))
+            company = get_company_settings(session)
+            entry_ids = {int(v) for v in request.form.getlist("entry_id") if v.isdigit()}
+            candidates = [e for e in ticket.work_entries if unbilled(e)]
+            billed = [e for e in candidates if e.id in entry_ids and e.kind in BILLABLE_KINDS and e.billable]
+            notes = [e for e in candidates if e.id in entry_ids and e not in billed]
+            if not billed and not notes:
+                flash("Tick at least one work entry to put on the invoice.")
+                return redirect(url_for("build_ticket_invoice", ticket_id=ticket_id))
+            target = request.form.get("target", "new")
+            invoice = next((i for i in ticket.invoices if target.isdigit() and i.id == int(target) and i.status == "Draft"), None)
+            if invoice is None:
+                today = date.today()
+                invoice = Invoice(
+                    customer_id=ticket.customer_id,
+                    department_id=ticket.department_id,
+                    ticket_id=ticket.id,
+                    invoice_number=next_invoice_number(session),
+                    issue_date=today,
+                    due_date=today + timedelta(days=company.default_payment_days or 30),
+                    status="Draft",
+                    tax_rate=tax_rate_from_form(),
+                )
+                session.add(invoice)
+            else:
+                invoice.tax_rate = tax_rate_from_form()
+            fill_invoice(invoice, [], billed, notes)
+            session.flush()
+            invoice_id, number, ticket_number = invoice.id, invoice.invoice_number, ticket.ticket_number
+        flash(f"Invoice {number} for {ticket_number} is ready as a draft. Check it, print it, then set it to Sent.")
+        return redirect(url_for("edit_invoice", invoice_id=invoice_id))
+
 
     # ------------------------------------------------------------ job summary
     @app.get("/jobs/<int:job_id>/print")

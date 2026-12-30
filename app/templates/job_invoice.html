@@ -1,19 +1,28 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="page-head">
-    <div><p class="eyebrow">{{ job.customer.name }} &middot; {{ job.name }}</p><h2>Build the invoice</h2></div>
-    <div class="page-actions"><a class="text-link" href="{{ url_for('edit_job', job_id=job.id) }}">Back to job</a></div>
+    <div>
+        <p class="eyebrow">{{ customer.name }}{% if job %} &middot; {{ job.name }}{% endif %}{% if ticket %} &middot; Ticket {{ ticket.ticket_number }}{% endif %}</p>
+        <h2>{% if ticket %}Bill ticket {{ ticket.ticket_number }}{% else %}Build the invoice{% endif %}</h2>
+        {% if ticket %}<p class="muted">{{ ticket.subject }}{% if job %}. Only this ticket's work is ticked; tick anything else from the job you want on the same invoice.{% endif %}</p>{% endif %}
+    </div>
+    <div class="page-actions">
+        {% if ticket %}<a class="text-link" href="{{ url_for('edit_ticket', ticket_id=ticket.id) }}">Back to ticket</a>{% endif %}
+        {% if job %}<a class="text-link" href="{{ url_for('edit_job', job_id=job.id) }}">Back to job</a>{% endif %}
+    </div>
 </section>
 
 <form method="post" class="build-invoice" data-build-invoice>
+    {% if ticket %}<input type="hidden" name="ticket_id" value="{{ ticket.id }}">{% endif %}
     <div class="workspace">
         <div class="workspace-main">
+            {% if job %}
             <article class="panel">
                 <h3><span class="icon icon-quotes"></span>Quotes</h3>
                 {% for quote in quotes %}
                     {% set done = quote_invoiced(quote) %}
                     <label class="pick-card {% if done %}is-done{% endif %}">
-                        <input type="checkbox" name="quote_id" value="{{ quote.id }}" data-amount="{{ line_subtotal(quote) }}" {% if quote.status == 'Accepted' and not done %}checked{% endif %}>
+                        <input type="checkbox" name="quote_id" value="{{ quote.id }}" data-amount="{{ line_subtotal(quote) }}" {% if quote.status == 'Accepted' and not done and not ticket %}checked{% endif %}>
                         <span class="pick-main">
                             <span class="pick-title"><strong>{{ quote.quote_number }}</strong> <span class="status-pill status-{{ quote.status|lower }}">{{ quote.status }}</span>{% if done %} <span class="badge badge-done">Already invoiced</span>{% endif %}</span>
                             <span class="pick-lines">{% for item in quote.line_items %}{{ item.description }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</span>
@@ -24,13 +33,14 @@
                     <p class="empty-state">No quotes on this job.</p>
                 {% endfor %}
             </article>
+            {% endif %}
 
             <article class="panel">
                 <h3><span class="icon icon-tool"></span>Work not billed yet</h3>
                 {% for entry in entries %}
                     {% set bill = entry.kind in billable_kinds and entry.billable %}
                     <label class="pick-card kind-{{ entry.kind|lower }}">
-                        <input type="checkbox" name="entry_id" value="{{ entry.id }}" data-amount="{{ entry.amount if bill else 0 }}" checked>
+                        <input type="checkbox" name="entry_id" value="{{ entry.id }}" data-amount="{{ entry.amount if bill else 0 }}" {% if not ticket or entry.ticket_id == ticket.id %}checked{% endif %}>
                         <span class="pick-main">
                             <strong>{{ entry.kind }}</strong>
                             <span class="muted small">{{ entry.entry_date.strftime('%b %d') }}{% if entry.technician %} &middot; {{ entry.technician }}{% endif %}{% if entry.ticket %} &middot; {{ entry.ticket.ticket_number }}{% endif %}</span>
@@ -40,7 +50,7 @@
                         <span class="pick-amount">{% if bill %}{{ entry.amount|currency }}{% else %}-{% endif %}</span>
                     </label>
                 {% else %}
-                    <p class="empty-state">Everything logged on this job is already on an invoice.</p>
+                    <p class="empty-state">{% if job %}Everything logged on this job is already on an invoice.{% else %}Nothing on this ticket is waiting to be billed. Log labor and parts on the ticket first.{% endif %}</p>
                 {% endfor %}
             </article>
         </div>

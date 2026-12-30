@@ -314,6 +314,13 @@ class Ticket(Base):
         back_populates="ticket", order_by="(WorkEntry.entry_date, WorkEntry.id)"
     )
     appointments: Mapped[list["Appointment"]] = relationship(back_populates="ticket", order_by="Appointment.start_at")
+    invoices: Mapped[list["Invoice"]] = relationship(back_populates="ticket", order_by="Invoice.issue_date")
+
+    @property
+    def billed_invoices(self) -> list["Invoice"]:
+        """Invoices for this ticket, not voided: linked to it, or holding its billed work."""
+        found = set(self.invoices) | {e.invoice for e in self.work_entries if e.invoice is not None}
+        return sorted((i for i in found if i.status != "Void"), key=lambda i: (i.issue_date, i.id))
 
 
 class TicketDetailField(Base):
@@ -423,9 +430,20 @@ class Invoice(Base):
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(6, 3), default=0)  # percent
     notes: Mapped[str | None] = mapped_column(Text)
     quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id"))
 
     customer: Mapped[Customer] = relationship(back_populates="invoices")
     source_quote: Mapped[Quote | None] = relationship(foreign_keys=[quote_id])
+    ticket: Mapped[Ticket | None] = relationship(back_populates="invoices")
+
+    @property
+    def linked_ticket(self) -> "Ticket | None":
+        """The ticket this invoice bills: set directly, or (older invoices) the one
+        ticket all its logged work came from."""
+        if self.ticket is not None:
+            return self.ticket
+        tickets = {entry.ticket for entry in self.work_entries if entry.ticket is not None}
+        return tickets.pop() if len(tickets) == 1 else None
     work_entries: Mapped[list["WorkEntry"]] = relationship(
         back_populates="invoice", order_by="(WorkEntry.entry_date, WorkEntry.id)"
     )
@@ -778,7 +796,7 @@ def ensure_schema_compatibility() -> None:
             "postal_code": "VARCHAR(20)",
         }
         new_columns = {
-            "invoices": {"tax_rate": "NUMERIC(6, 3) DEFAULT 0", "quote_id": "INTEGER"},
+            "invoices": {"tax_rate": "NUMERIC(6, 3) DEFAULT 0", "quote_id": "INTEGER", "ticket_id": "INTEGER"},
             "quote_line_items": {"image_filename": "VARCHAR(240)"},
             "invoice_line_items": {"image_filename": "VARCHAR(240)"},
             "company_settings": {

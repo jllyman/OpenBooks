@@ -57,7 +57,7 @@
             <tr><th>No.</th><th>Customer</th><th>Department</th><th>Total</th><th>Open</th><th>Status</th><th>Images</th></tr>
             {% for invoice in invoices %}
                 <tr>
-                    <td><a class="table-link" href="{{ url_for('edit_invoice', invoice_id=invoice.id) }}">{{ invoice.invoice_number }}</a></td>
+                    <td><a class="table-link" href="{{ url_for('edit_invoice', invoice_id=invoice.id) }}">{{ invoice.invoice_number }}</a>{% if invoice.linked_ticket %}<div class="muted small">Ticket <a class="table-link" href="{{ url_for('edit_ticket', ticket_id=invoice.linked_ticket.id) }}">{{ invoice.linked_ticket.ticket_number }}</a></div>{% endif %}</td>
                     <td>{{ invoice.customer.name }}</td>
                     <td>{{ invoice.department.name if invoice.department else "-" }}</td>
                     <td>{{ invoice_total(invoice)|currency }}</td>

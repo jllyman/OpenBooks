@@ -163,7 +163,7 @@
             {% endfor %}
         </div>
         <table>
-            <tr><th>No.</th><th>Type</th><th>Subject</th><th>Job</th><th>Status</th><th>Priority</th><th>Due</th></tr>
+            <tr><th>No.</th><th>Type</th><th>Subject</th><th>Job / invoice</th><th>Status</th><th>Priority</th><th>Due</th></tr>
             {% for ticket in tickets %}
                 <tr>
                     <td><a class="table-link" href="{{ url_for('edit_ticket', ticket_id=ticket.id) }}">{{ ticket.ticket_number }}</a></td>
@@ -174,7 +174,8 @@
                             {% if ticket.customer %}{{ ticket.customer.name }}{% elif ticket.requested_by %}{{ ticket.requested_by }}{% else %}-{% endif %}
                         </div>
                     </td>
-                    <td>{% if ticket.job %}<a class="table-link" href="{{ url_for('edit_job', job_id=ticket.job.id) }}">{{ ticket.job.name }}</a>{% else %}<span class="muted small">Not on a job</span>{% endif %}</td>
+                    <td>{% if ticket.job %}<a class="table-link" href="{{ url_for('edit_job', job_id=ticket.job.id) }}">{{ ticket.job.name }}</a>{% else %}<span class="muted small">Not on a job</span>{% endif %}
+                        {% for inv in ticket.billed_invoices %}<div class="small"><a class="table-link" href="{{ url_for('edit_invoice', invoice_id=inv.id) }}">{{ inv.invoice_number }}</a> <span class="muted">{{ inv.status }}</span></div>{% endfor %}</td>
                     <td><span class="status-pill status-{{ ticket.status|lower|replace(' ', '-') }}">{{ ticket.status }}</span></td>
                     <td>{{ ticket.priority }}</td>
                     <td>{{ ticket.due_date or "-" }}</td>
