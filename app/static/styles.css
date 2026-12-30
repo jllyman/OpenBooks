@@ -1581,3 +1581,32 @@ body.density-spacious button { padding: 0.65rem 1.1rem; }
     .today-list a { grid-template-columns: 4.6rem 1fr; }
     .form-grid.three { grid-template-columns: 1fr 1fr; }
 }.split > .panel:only-child { grid-column: 1 / -1; width: 100%; max-width: 860px; }
+
+/* ==========================================================================
+   Sign-in: user list, password reset, recovery codes, company files, users
+   ========================================================================== */
+.icon-user { --icon-url: url("vendor/tabler-icons/user.svg"); }
+.auth-panel { width: min(26rem, 100%); }
+.login-company { display: flex; flex-direction: column; gap: 0.05rem; margin: 0 0 0.8rem; padding: 0.55rem 0.75rem; border-radius: var(--control-radius); background: var(--tint); }
+.login-company strong { font-size: 0.95rem; }
+.login-links { margin: 0.7rem 0 0; text-align: center; font-size: 0.86rem; }
+.login-files { margin-top: 1rem; border-top: 1px solid var(--soft-line); padding-top: 0.7rem; }
+.login-files summary { cursor: pointer; color: var(--muted); font-size: 0.82rem; font-weight: 600; }
+.login-file-switch { display: flex; align-items: flex-end; gap: 0.5rem; margin-top: 0.6rem; }
+.login-file-switch label { flex: 1; margin: 0; }
+.reset-option { border: 1px solid var(--soft-line); border-radius: var(--control-radius); padding: 0.75rem 0.85rem; margin: 0.75rem 0; }
+.reset-option h4 { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.5rem; }
+.recovery-code { font-family: "Cascadia Mono", Consolas, "Courier New", monospace; font-size: 1.35rem; font-weight: 700; letter-spacing: 0.08em; text-align: center;
+    padding: 0.9rem; margin: 0.8rem 0; border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--control-radius); background: var(--tint); user-select: all; }
+.button-link.is-disabled { opacity: 0.45; }
+.auth-panel .button-link { display: flex; justify-content: center; margin-top: 0.6rem; }
+.user-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.6rem; padding: 0.7rem 0; border-bottom: 1px solid var(--soft-line); }
+.user-row:last-child { border-bottom: 0; }
+.user-row.is-off .user-main { opacity: 0.6; }
+.user-main { display: flex; flex-direction: column; gap: 0.15rem; }
+.user-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.2rem; }
+.user-row details { flex-basis: 100%; }
+.user-row details[open] { padding: 0.5rem 0 0.2rem; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; margin: 0.5rem 0; }
+.inline-form label { margin: 0; flex: 1 1 11rem; }
+@media print { .auth-panel .inline-actions, .auth-panel .check-row, .auth-panel .button-link { display: none; } }.form-panel form + h3 { margin-top: 1.5rem; padding-top: 1.1rem; border-top: 1px solid var(--soft-line); }

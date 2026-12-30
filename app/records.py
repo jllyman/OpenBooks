@@ -131,7 +131,8 @@ def delete_unused(session, names) -> None:
 # ---------------------------------------------------------------- backups
 
 def backups_dir() -> Path:
-    path = Path(current_app.config["DATA_DIR"]) / "backups"
+    """Backups of the company file that is open now."""
+    path = Path(current_app.config.get("BACKUP_DIR") or Path(current_app.config["DATA_DIR"]) / "backups")
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -141,12 +142,12 @@ def copy_database(source: Path, target: Path) -> None:
     copy_sqlite(source, target)
 
 
-def auto_backup(data_dir: Path, database_path: Path) -> Path | None:
+def auto_backup(data_dir: Path, database_path: Path, folder: Path | None = None) -> Path | None:
     """Once a day, before OpenBooks opens the database, keep a copy of it.
     Only the newest AUTO_BACKUPS_KEPT automatic copies are kept."""
     if not database_path.exists():
         return None
-    folder = data_dir / "backups"
+    folder = folder or data_dir / "backups"
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"openbooks-auto-{date.today():%Y-%m-%d}.db"
     if not target.exists():

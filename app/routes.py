@@ -138,7 +138,12 @@ TAX_CATEGORY_LABELS = dict(TAX_CATEGORIES)
 TICKET_STATUSES = ["Open", "Scheduled", "In Progress", "Waiting", "Resolved", "Closed", "Cancelled"]
 TICKET_PRIORITIES = ["Low", "Normal", "High", "Urgent"]
 FIELD_TYPES = ["text", "number", "date", "checkbox", "long_text"]
-PUBLIC_ENDPOINTS = {"login", "login_post", "setup_admin", "create_admin_user", "static"}
+PUBLIC_ENDPOINTS = {
+    "login", "login_post", "setup_admin", "create_admin_user", "static",
+    # forgot password and company files, all reachable from the login page
+    "forgot_password", "reset_with_recovery", "send_reset_code", "reset_with_email_code",
+    "switch_company_file", "new_company_file", "create_company_file", "open_other_file", "copy_in_company_file",
+}
 
 
 def parse_date(value: str) -> date | None:
@@ -717,12 +722,16 @@ def assign_job_contractors(session, job: Job) -> None:
 def register_routes(app):
     from .records import register_record_routes
     from .updater import register_update_routes
+    from .accounts import register_account_routes
+    from .mailer import register_email_routes
     from .schedule import register_schedule_routes
     from .workflow import register_workflow_routes
 
     register_record_routes(app)
     register_workflow_routes(app)
     register_schedule_routes(app)
+    register_email_routes(app)
+    register_account_routes(app)
     register_update_routes(app)
     app.jinja_env.globals.update(
         invoice_status=invoice_status,
@@ -755,6 +764,7 @@ def register_routes(app):
                 "id": user.id,
                 "username": user.username,
                 "display_name": user.display_name or user.username,
+                "needs_recovery": not user.recovery_hash,
             }
 
         return None
@@ -793,6 +803,7 @@ def register_routes(app):
         password = request.form["password"]
         confirm_password = request.form["confirm_password"]
         display_name = request.form.get("display_name", "").strip() or None
+        email = request.form.get("email", "").strip() or None
 
         if len(username) < 3:
             flash("Username must be at least 3 characters.")
@@ -804,17 +815,19 @@ def register_routes(app):
             flash("Passwords do not match.")
             return redirect(url_for("setup_admin"))
 
-        with get_session() as db_session:
-            db_session.add(
-                AppUser(
-                    username=username,
-                    display_name=display_name,
-                    password_hash=generate_password_hash(password),
-                )
-            )
+        from .accounts import set_recovery_code
 
-        flash("Admin user created. Sign in to continue.")
-        return redirect(url_for("login"))
+        with get_session() as db_session:
+            user = AppUser(
+                username=username,
+                display_name=display_name,
+                email=email,
+                password_hash=generate_password_hash(password),
+            )
+            code = set_recovery_code(user)
+            db_session.add(user)
+
+        return render_template("recovery_code.html", code=code, name=display_name or username, reason="setup")
 
     @app.get("/login")
     def login():
@@ -827,8 +840,8 @@ def register_routes(app):
         if not users_exist():
             return redirect(url_for("setup_admin"))
 
-        username = request.form["username"].strip()
-        password = request.form["password"]
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
         next_url = safe_next_url(request.form.get("next"))
 
         with get_session() as db_session:

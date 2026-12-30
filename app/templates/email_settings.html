@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+    <div><p class="eyebrow">Settings</p><h2>Email</h2></div>
+    <div class="page-actions"><a class="text-link" href="{{ url_for('settings') }}">All settings</a></div>
+</section>
+
+<section class="split wide">
+    <article class="panel form-panel">
+        <h3><span class="icon icon-mail"></span>Your mail server</h3>
+        <p class="helper">OpenBooks sends quotes, invoices, reminders and password-reset codes from your business address. Your email host's help pages list these "SMTP" or "outgoing mail" settings.</p>
+        <div class="theme-presets">
+            <span class="muted small">Common hosts (fills in the server, then check it):</span>
+            {% for name, host, port, security in [
+                ("GoDaddy", "smtpout.secureserver.net", 465, "ssl"),
+                ("Namecheap Private Email", "mail.privateemail.com", 465, "ssl"),
+                ("Zoho Mail", "smtp.zoho.com", 465, "ssl"),
+                ("Hostinger", "smtp.hostinger.com", 465, "ssl"),
+                ("IONOS", "smtp.ionos.com", 587, "starttls"),
+                ("cPanel host (Bluehost, HostGator...)", "mail." ~ ((company.email_from or company.email or "@yourdomain.com").split("@")[-1]), 465, "ssl"),
+            ] %}
+                <button type="button" class="theme-chip secondary" data-smtp-host="{{ host }}" data-smtp-port="{{ port }}" data-smtp-security="{{ security }}">{{ name }}</button>
+            {% endfor %}
+        </div>
+        <form method="post" action="{{ url_for('save_email_settings') }}" id="email-form" autocomplete="off">
+            <div class="form-grid three">
+                <label>Server (SMTP host)<input name="smtp_host" value="{{ company.smtp_host or '' }}" placeholder="mail.yourdomain.com"></label>
+                <label>Security
+                    <select name="smtp_security">
+                        {% for value, text in security_choices %}<option value="{{ value }}" {% if (company.smtp_security or 'ssl') == value %}selected{% endif %}>{{ text }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label>Port<input name="smtp_port" type="number" min="1" max="65535" value="{{ company.smtp_port or 465 }}"></label>
+            </div>
+            <div class="form-grid two">
+                <label>Username<input name="smtp_username" value="{{ company.smtp_username or '' }}" placeholder="usually your full email address" autocomplete="off"></label>
+                <label>Password
+                    <input name="smtp_password" type="password" autocomplete="new-password" placeholder="{{ 'Saved. Leave blank to keep it' if has_password else 'Email account password' }}">
+                </label>
+            </div>
+            {% if has_password %}<label class="check-row"><input type="checkbox" name="forget_password" value="1"> Forget the saved password</label>{% endif %}
+            <p class="helper">The password is encrypted for your Windows account on this PC. It isn't stored in the company file in readable form, and it isn't included in backups in a usable way.</p>
+
+            <h3><span class="icon icon-mail"></span>Messages</h3>
+            <div class="form-grid two">
+                <label>From address<input name="email_from" type="email" value="{{ company.email_from or '' }}" placeholder="contact@yourdomain.com"></label>
+                <label>From name<input name="email_from_name" value="{{ company.email_from_name or '' }}" placeholder="{{ company.company_name }}"></label>
+            </div>
+            <label class="check-row"><input type="checkbox" name="email_copy_self" value="yes" {% if company.email_copy_self %}checked{% endif %}> Send me a copy of everything I send (to the From address)</label>
+            <label>Signature<textarea name="email_signature" rows="4" placeholder="{{ default_signature }}">{{ company.email_signature or '' }}</textarea></label>
+
+            <div class="inline-actions">
+                <button type="submit" name="action" value="save">Save</button>
+                <span class="muted small">or</span>
+                <input name="test_to" type="email" placeholder="{{ company.email_from or 'send a test to...' }}" aria-label="Test email address" style="max-width: 16rem">
+                <button type="submit" name="action" value="test" class="secondary">Save and send a test</button>
+            </div>
+        </form>
+    </article>
+
+    <article class="panel">
+        <h3><span class="icon icon-clock"></span>Recently sent</h3>
+        {% if recent %}
+            <ul class="plain-list">
+                {% for row in recent %}
+                    <li class="list-row">
+                        <div>
+                            <strong>{{ row.subject }}</strong>
+                            <div class="muted small">{{ row.sent_at.strftime('%b') }} {{ row.sent_at.day }}, {{ time_label(row.sent_at) }} &middot; to {{ row.to_address }}{% if row.sent_by %} &middot; by {{ row.sent_by }}{% endif %}</div>
+                            {% if not row.ok %}<div class="small" style="color: var(--danger)">{{ row.error }}</div>{% endif %}
+                        </div>
+                        <span class="status-pill {{ 'status-paid' if row.ok else 'status-overdue' }}">{{ 'Sent' if row.ok else 'Failed' }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">Nothing sent yet.</p>
+        {% endif %}
+    </article>
+</section>
+<script>
+    document.querySelectorAll("[data-smtp-host]").forEach((chip) => chip.addEventListener("click", () => {
+        const form = document.getElementById("email-form");
+        form.smtp_host.value = chip.dataset.smtpHost;
+        form.smtp_port.value = chip.dataset.smtpPort;
+        form.smtp_security.value = chip.dataset.smtpSecurity;
+        if (!form.smtp_username.value && form.email_from.value) form.smtp_username.value = form.email_from.value;
+    }));
+    document.querySelector("[name=smtp_security]").addEventListener("change", (event) => {
+        const port = document.querySelector("[name=smtp_port]");
+        port.value = { ssl: 465, starttls: 587, none: 25 }[event.target.value] || port.value;
+    });
+</script>
+{% endblock %}

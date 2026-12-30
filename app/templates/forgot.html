@@ -1,0 +1,64 @@
+{% extends "auth_base.html" %}
+{% block auth_title %}Reset your password{% endblock %}
+{% block auth_content %}
+{% if not user %}
+    <form method="get" action="{{ url_for('forgot_password') }}">
+        <label>Who are you?
+            <select name="user" required>
+                <option value="">Choose your name</option>
+                {% for u in login_users %}<option value="{{ u.id }}">{{ u.label }}{% if u.label != u.username %} ({{ u.username }}){% endif %}</option>{% endfor %}
+            </select>
+        </label>
+        <button type="submit">Continue</button>
+    </form>
+{% else %}
+    <p>Resetting the password for <strong>{{ user.display_name or user.username }}</strong> <span class="muted">({{ user.username }})</span>. <a class="text-link" href="{{ url_for('forgot_password') }}">Not you?</a></p>
+
+    {% if can_email %}
+        <section class="reset-option">
+            <h4><span class="icon icon-mail"></span>Get a code by email</h4>
+            {% if step == "code" %}
+                <form method="post" action="{{ url_for('reset_with_email_code') }}">
+                    <input type="hidden" name="user_id" value="{{ user.id }}">
+                    <label>6-digit code from the email to {{ masked }}<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></label>
+                    <label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
+                    <label>New password again<input name="confirm_password" type="password" autocomplete="new-password" minlength="10" required></label>
+                    <button type="submit">Set new password</button>
+                </form>
+                <form method="post" action="{{ url_for('send_reset_code') }}" class="inline-actions">
+                    <input type="hidden" name="user_id" value="{{ user.id }}">
+                    <button type="submit" class="ghost-button small-button">Send a new code</button>
+                </form>
+            {% else %}
+                <form method="post" action="{{ url_for('send_reset_code') }}">
+                    <input type="hidden" name="user_id" value="{{ user.id }}">
+                    <p class="muted small">We'll email a 6-digit code to {{ masked }}. It works for 15 minutes.</p>
+                    <button type="submit">Email me a code</button>
+                </form>
+            {% endif %}
+        </section>
+    {% endif %}
+
+    <section class="reset-option">
+        <h4><span class="icon icon-check"></span>Use your recovery code</h4>
+        {% if has_recovery %}
+            <form method="post" action="{{ url_for('reset_with_recovery') }}">
+                <input type="hidden" name="user_id" value="{{ user.id }}">
+                <label>Recovery code<input name="code" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" required {% if not can_email %}autofocus{% endif %}></label>
+                <label>New password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
+                <label>New password again<input name="confirm_password" type="password" autocomplete="new-password" minlength="10" required></label>
+                <button type="submit" class="{{ 'secondary' if can_email else '' }}">Set new password</button>
+            </form>
+            <p class="muted small">A recovery code works once. You'll get a new one to write down afterwards.</p>
+        {% else %}
+            <p class="muted small">This user hasn't made a recovery code yet.</p>
+        {% endif %}
+    </section>
+
+    {% if not can_email and not has_recovery %}
+        <p class="callout">Ask someone else who can sign in to set a new password for you in Settings &gt; Users and sign-in.
+        {% if installed_app %}Or close OpenBooks and open <strong>OpenBooks Password Reset</strong> from the Start menu on this PC.{% else %}Or run <strong>reset_password.bat</strong> in the OpenBooks folder on this PC.{% endif %}</p>
+    {% endif %}
+{% endif %}
+<p class="login-links"><a class="text-link" href="{{ url_for('login') }}">Back to sign in</a></p>
+{% endblock %}

@@ -16,7 +16,10 @@ from werkzeug.security import generate_password_hash
 
 from app import get_data_dir, is_installed_app
 
-DB_PATH = get_data_dir(Path(__file__).resolve().parent / "app") / "openbooks.db"
+from app.accounts import active_database  # noqa: E402
+
+# The company file OpenBooks last opened (see the login page's Company files).
+DB_PATH = active_database(get_data_dir(Path(__file__).resolve().parent / "app"))
 MIN_PASSWORD_LENGTH = 10  # matches the rule in app/routes.py
 
 

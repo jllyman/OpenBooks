@@ -94,6 +94,17 @@ class CompanySettings(Base):
     default_labor_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), default=0)
     default_tax_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 3), default=0)  # percent
     default_payment_days: Mapped[int | None] = mapped_column(default=30)
+    # Sending email (Settings > Email). The password is encrypted for this
+    # Windows user (see mailer.protect), never stored as plain text.
+    smtp_host: Mapped[str | None] = mapped_column(String(160))
+    smtp_port: Mapped[int | None] = mapped_column()
+    smtp_security: Mapped[str | None] = mapped_column(String(20), default="ssl")
+    smtp_username: Mapped[str | None] = mapped_column(String(160))
+    smtp_password: Mapped[str | None] = mapped_column(Text)
+    email_from_name: Mapped[str | None] = mapped_column(String(160))
+    email_from: Mapped[str | None] = mapped_column(String(160))
+    email_copy_self: Mapped[bool | None] = mapped_column(default=False)
+    email_signature: Mapped[str | None] = mapped_column(Text)
 
 
 class AppUser(Base):
@@ -104,6 +115,39 @@ class AppUser(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     display_name: Mapped[str | None] = mapped_column(String(120))
     is_active: Mapped[bool] = mapped_column(default=True)
+    email: Mapped[str | None] = mapped_column(String(160))
+    recovery_hash: Mapped[str | None] = mapped_column(String(255))  # one-time recovery code, hashed
+    recovery_created_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class PasswordResetCode(Base):
+    """A 6-digit code emailed to a user who forgot their password."""
+
+    __tablename__ = "password_reset_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_users.id"))
+    code_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    attempts: Mapped[int] = mapped_column(default=0)
+    used: Mapped[bool] = mapped_column(default=False)
+
+
+class EmailLog(Base):
+    """Every email OpenBooks tried to send, and whether it went."""
+
+    __tablename__ = "email_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime)
+    kind: Mapped[str] = mapped_column(String(40))  # quote, invoice, reminder, test, password-reset
+    record_id: Mapped[int | None] = mapped_column()
+    to_address: Mapped[str] = mapped_column(String(320))
+    subject: Mapped[str] = mapped_column(String(240))
+    ok: Mapped[bool] = mapped_column(default=True)
+    error: Mapped[str | None] = mapped_column(Text)
+    sent_by: Mapped[str | None] = mapped_column(String(120))
 
 
 class Employee(Base):
@@ -741,6 +785,20 @@ def ensure_schema_compatibility() -> None:
                 "default_labor_rate": "NUMERIC(12, 2) DEFAULT 0",
                 "default_tax_rate": "NUMERIC(6, 3) DEFAULT 0",
                 "default_payment_days": "INTEGER DEFAULT 30",
+                "smtp_host": "VARCHAR(160)",
+                "smtp_port": "INTEGER",
+                "smtp_security": "VARCHAR(20) DEFAULT 'ssl'",
+                "smtp_username": "VARCHAR(160)",
+                "smtp_password": "TEXT",
+                "email_from_name": "VARCHAR(160)",
+                "email_from": "VARCHAR(160)",
+                "email_copy_self": "BOOLEAN DEFAULT 0",
+                "email_signature": "TEXT",
+            },
+            "app_users": {
+                "email": "VARCHAR(160)",
+                "recovery_hash": "VARCHAR(255)",
+                "recovery_created_at": "DATETIME",
             },
             "quotes": {"tax_rate": "NUMERIC(6, 3) DEFAULT 0"},
             "bills": {"job_id": "INTEGER"},

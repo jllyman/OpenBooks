@@ -1,15 +1,50 @@
 {% extends "auth_base.html" %}
 {% block auth_title %}Sign in{% endblock %}
 {% block auth_content %}
-<form method="post" action="{{ url_for('login_post') }}">
+{% set files = company_files() %}
+{% set current = files|selectattr("active")|first %}
+{% if current %}<p class="login-company"><span class="muted small">Company file</span><strong>{{ current.name }}</strong></p>{% endif %}
+<form method="post" action="{{ url_for('login_post') }}" data-login-form>
     <input type="hidden" name="next" value="{{ next_url }}">
-    <label>Username<input name="username" autocomplete="username" required autofocus></label>
+    <label>User
+        <select name="username" required autofocus data-login-user>
+            {% if login_users|length != 1 %}<option value="">Choose your name</option>{% endif %}
+            {% for user in login_users %}<option value="{{ user.username }}" data-user-id="{{ user.id }}">{{ user.label }}{% if user.label != user.username %} ({{ user.username }}){% endif %}</option>{% endfor %}
+        </select>
+    </label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
     <button type="submit">Sign in</button>
 </form>
-{% if installed_app %}
-<p>Forgot your username or password? Close OpenBooks, then open <strong>OpenBooks Password Reset</strong> from the Start menu. It lists your accounts and lets you set a new password.</p>
-{% else %}
-<p>Forgot your username or password? On the computer hosting OpenBooks, open the OpenBooks folder and run <strong>reset_password.bat</strong>. It lists your accounts and lets you set a new password.</p>
-{% endif %}
+<p class="login-links"><a class="text-link" href="{{ url_for('forgot_password') }}" data-forgot-link>Forgot password?</a></p>
+
+<details class="login-files"{% if files|length > 1 %} open{% endif %}>
+    <summary>Company files</summary>
+    {% if files|length > 1 %}
+        <form method="post" action="{{ url_for('switch_company_file') }}" class="login-file-switch">
+            <label>Open
+                <select name="file">
+                    {% for file in files %}<option value="{{ file.rel }}" {% if file.active %}selected{% endif %}>{{ file.name }}</option>{% endfor %}
+                </select>
+            </label>
+            <button type="submit" class="secondary small-button">Switch</button>
+        </form>
+    {% endif %}
+    <div class="inline-actions">
+        <a class="button-link secondary small" href="{{ url_for('new_company_file') }}"><span class="icon icon-plus"></span>New company file</a>
+        <a class="button-link secondary small" href="{{ url_for('open_other_file') }}">Open another file</a>
+    </div>
+</details>
+<script>
+    (() => {
+        const select = document.querySelector("[data-login-user]");
+        const link = document.querySelector("[data-forgot-link]");
+        const update = () => {
+            const option = select.selectedOptions[0];
+            const id = option && option.dataset.userId;
+            link.href = "{{ url_for('forgot_password') }}" + (id ? "?user=" + id : "");
+        };
+        select.addEventListener("change", () => { update(); document.querySelector("[name=password]").focus(); });
+        update();
+    })();
+</script>
 {% endblock %}

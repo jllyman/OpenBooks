@@ -1,0 +1,28 @@
+{% extends "auth_base.html" %}
+{% block auth_title %}{% if reason == "setup" %}You're all set{% elif reason == "reset" %}Password changed{% else %}Your new recovery code{% endif %}{% endblock %}
+{% block auth_content %}
+{% if reason == "setup" %}
+    <p>The first user, <strong>{{ name }}</strong>, is ready. Before you sign in, write down this recovery code.</p>
+{% elif reason == "reset" %}
+    <p>The password for <strong>{{ name }}</strong> is changed, and your old recovery code no longer works. Here is your new one.</p>
+{% else %}
+    <p>Here is the new recovery code for <strong>{{ name }}</strong>. Any older code no longer works.</p>
+{% endif %}
+<div class="recovery-code" data-code>{{ code }}</div>
+<p class="muted small">If you forget your password, this code lets you set a new one from the login page. It works once, and OpenBooks won't show it again. Keep it somewhere safe, away from this computer (on paper, or in a password manager).</p>
+<div class="inline-actions">
+    <button type="button" class="secondary small-button" data-copy-code>Copy</button>
+    <button type="button" class="secondary small-button" onclick="window.print()">Print</button>
+</div>
+<label class="check-row"><input type="checkbox" data-saved> I've written it down</label>
+<a class="button-link is-disabled" href="{{ url_for('my_account') if reason == 'new' else url_for('login') }}" data-continue aria-disabled="true">{% if reason == "new" %}Back to my account{% else %}Continue to sign in{% endif %}</a>
+<script>
+    const saved = document.querySelector("[data-saved]");
+    const go = document.querySelector("[data-continue]");
+    go.addEventListener("click", (event) => { if (!saved.checked) { event.preventDefault(); saved.focus(); } });
+    saved.addEventListener("change", () => { go.classList.toggle("is-disabled", !saved.checked); go.setAttribute("aria-disabled", String(!saved.checked)); });
+    document.querySelector("[data-copy-code]").addEventListener("click", async (event) => {
+        try { await navigator.clipboard.writeText(document.querySelector("[data-code]").textContent.trim()); event.target.textContent = "Copied"; } catch (e) {}
+    });
+</script>
+{% endblock %}

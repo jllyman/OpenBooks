@@ -56,7 +56,10 @@ def create_app() -> Flask:
     app.config["DATA_DIR"] = data_dir
     app.config["UPLOADS_DIR"] = uploads_dir
     app.config["SECRET_KEY"] = get_secret_key(data_dir)
-    app.config["DATABASE_PATH"] = data_dir / "openbooks.db"
+    from .accounts import active_database, backup_folder_for
+
+    app.config["DATABASE_PATH"] = active_database(data_dir)  # the company file last opened
+    app.config["BACKUP_DIR"] = backup_folder_for(data_dir, app.config["DATABASE_PATH"])
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.jinja_env.globals["installed_app"] = is_installed_app()
@@ -73,10 +76,10 @@ def create_app() -> Flask:
     try:
         from .records import auto_backup
 
-        auto_backup(data_dir, app.config["DATABASE_PATH"])
+        auto_backup(data_dir, app.config["DATABASE_PATH"], folder=app.config["BACKUP_DIR"])
     except Exception as exc:  # never block startup over a backup
         app.logger.warning("Automatic backup failed: %s", exc)
-    init_db(app.config["DATABASE_PATH"], app_version=__version__, backup_dir=data_dir / "backups")
+    init_db(app.config["DATABASE_PATH"], app_version=__version__, backup_dir=app.config["BACKUP_DIR"])
     register_routes(app)
 
     from .updater import start_background_check

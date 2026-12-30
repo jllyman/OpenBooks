@@ -4,6 +4,7 @@
 <form method="post" action="{{ url_for('create_admin_user') }}">
     <label>Display name<input name="display_name" autocomplete="name"></label>
     <label>Username<input name="username" autocomplete="username" required autofocus></label>
+    <label>Email (optional)<input name="email" type="email" autocomplete="email" placeholder="Lets you reset a forgotten password by email"></label>
     <label>Password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
     <label>Confirm password<input name="confirm_password" type="password" autocomplete="new-password" minlength="10" required></label>
     <button type="submit">Create admin</button>

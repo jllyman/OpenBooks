@@ -12,7 +12,11 @@
     </div>
 </section>
 
-<p class="helper">OpenBooks doesn't send messages itself. Copy the message, or use Text or Email to open it in your phone or mail app, then tick it off.</p>
+{% if email_ready %}
+<p class="helper">Send by email goes out from your business address and ticks the visit off. For texts, copy the message or use Text to open it on your phone.</p>
+{% else %}
+<p class="helper">Copy the message, or use Text or Email to open it in your phone or mail app, then tick it off. To send email straight from OpenBooks, set up <a class="text-link" href="{{ url_for('email_settings') }}">Settings &gt; Email</a>.</p>
+{% endif %}
 
 {% if rows %}
     <section class="reminder-list">
@@ -39,7 +43,9 @@
                         <a class="button-link secondary small" href="sms:{{ a.customer.phone }}?body={{ row.message|urlencode }}"><span class="icon icon-phone"></span>Text</a>
                         <a class="button-link secondary small" href="tel:{{ a.customer.phone }}"><span class="icon icon-phone"></span>Call {{ a.customer.phone }}</a>
                     {% endif %}
-                    {% if a.customer and a.customer.email %}
+                    {% if a.customer and a.customer.email and email_ready %}
+                        <a class="button-link small" href="{{ url_for('email_reminder', appointment_id=a.id, next=url_for('reminders', date=day.isoformat())) }}"><span class="icon icon-mail"></span>Send by email</a>
+                    {% elif a.customer and a.customer.email %}
                         <a class="button-link secondary small" href="mailto:{{ a.customer.email }}?subject={{ ('Appointment reminder')|urlencode }}&body={{ row.message|urlencode }}"><span class="icon icon-mail"></span>Email</a>
                     {% endif %}
                     {% if not a.customer or (not a.customer.phone and not a.customer.email) %}<span class="muted small">No phone or email on file for this customer.</span>{% endif %}

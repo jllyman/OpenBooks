@@ -1,0 +1,11 @@
+{% extends "auth_base.html" %}
+{% block auth_title %}New company file{% endblock %}
+{% block auth_content %}
+<p>Starts an empty company file, for example for a second business. Your current file is kept as it is, and you can switch between them on the sign-in page.</p>
+<form method="post" action="{{ url_for('create_company_file') }}">
+    <label>Company name<input name="company_name" required autofocus minlength="2" placeholder="e.g. DJR Fabrication"></label>
+    <button type="submit">Create it</button>
+</form>
+<p class="muted small">Next you'll create the first user for the new file. Photos and logos are kept in one shared folder for all files on this PC.</p>
+<p class="login-links"><a class="text-link" href="{{ url_for('login') }}">Back to sign in</a></p>
+{% endblock %}

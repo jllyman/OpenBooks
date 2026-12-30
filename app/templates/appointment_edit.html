@@ -9,7 +9,7 @@
     </div>
 </section>
 
-<section class="split">
+<section class="split wide">
     <article class="panel form-panel">
         <form method="post" action="{% if is_new %}{{ url_for('create_appointment') }}{% else %}{{ url_for('update_appointment', appointment_id=appointment.id) }}{% endif %}">
             <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">

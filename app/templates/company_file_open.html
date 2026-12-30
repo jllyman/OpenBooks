@@ -1,0 +1,18 @@
+{% extends "auth_base.html" %}
+{% block auth_title %}Open another company file{% endblock %}
+{% block auth_content %}
+<p>Choose an OpenBooks company file (<strong>.db</strong>), such as one copied from another PC or a backup. OpenBooks makes its own copy and opens that; <strong>the file you choose is never changed</strong>.</p>
+<form method="post" action="{{ url_for('copy_in_company_file') }}" enctype="multipart/form-data" data-open-form>
+    <label>Company file<input type="file" name="company_file" accept=".db,application/x-sqlite3,application/vnd.sqlite3" required></label>
+    <button type="submit" data-open-button>Copy in and open</button>
+</form>
+<p class="muted small">You'll sign in with that file's own username and password. If it came from an older OpenBooks, it's upgraded (after a backup copy is saved). Files from a newer OpenBooks need this one updated first.</p>
+<p class="login-links"><a class="text-link" href="{{ url_for('login') }}">Back to sign in</a></p>
+<script>
+    document.querySelector("[data-open-form]").addEventListener("submit", () => {
+        const button = document.querySelector("[data-open-button]");
+        button.disabled = true;
+        button.textContent = "Opening...";
+    });
+</script>
+{% endblock %}

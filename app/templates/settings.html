@@ -34,6 +34,14 @@
             <strong><span class="icon icon-appearance"></span>Appearance</strong>
             <span>Colors, spacing, typography, and layout.</span>
         </a>
+        <a href="{{ url_for('email_settings') }}">
+            <strong><span class="icon icon-mail"></span>Email</strong>
+            <span>Send quotes, invoices and reminders from your address.</span>
+        </a>
+        <a href="{{ url_for('users_settings') }}">
+            <strong><span class="icon icon-employee"></span>Users and sign-in</strong>
+            <span>Who can sign in, their email, and recovery codes.</span>
+        </a>
         <a href="{{ url_for('updates') }}">
             <strong><span class="icon icon-settings"></span>Updates</strong>
             <span>Version {{ app_version }}. Check for and install updates.</span>
@@ -362,6 +370,16 @@
                     <span class="eyebrow">Service</span>
                     <strong><span class="icon icon-ticket"></span>Ticket types</strong>
                     <p>Set ticket prefixes and custom fields for automotive and IT work.</p>
+                </a>
+                <a class="settings-card" href="{{ url_for('email_settings') }}">
+                    <span class="eyebrow">Communication</span>
+                    <strong><span class="icon icon-mail"></span>Email</strong>
+                    <p>Connect your business email so quotes, invoices and reminders can be sent from OpenBooks.</p>
+                </a>
+                <a class="settings-card" href="{{ url_for('users_settings') }}">
+                    <span class="eyebrow">Security</span>
+                    <strong><span class="icon icon-employee"></span>Users and sign-in</strong>
+                    <p>Add people who can sign in, set their email for password resets, and manage recovery codes.</p>
                 </a>
                 <a class="settings-card" href="{{ url_for('settings', section='appearance') }}">
                     <span class="eyebrow">Interface</span>
