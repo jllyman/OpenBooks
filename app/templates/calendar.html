@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_pill with context %}
+{% block content %}
+<section class="page-head">
+    <div>
+        <p class="eyebrow">{% if calendar == "work" %}Who's where, and what's due{% else %}Money in, money out, quotes to follow up{% endif %}</p>
+        <h2>{% if calendar == "work" %}Work calendar{% else %}Billing calendar{% endif %}</h2>
+    </div>
+    <div class="page-actions">
+        {% if calendar == "work" %}
+            <a class="button-link" href="{{ url_for('new_appointment', date=anchor.isoformat()) }}"><span class="icon icon-plus"></span>Book a visit</a>
+            <a class="button-link secondary" href="{{ url_for('time_off') }}">Time off</a>
+            <a class="button-link secondary" href="{{ url_for('reminders') }}">Reminders</a>
+            <a class="text-link" href="{{ url_for('billing_calendar_page', view=view, date=anchor.isoformat()) }}">Billing calendar</a>
+        {% else %}
+            <a class="text-link" href="{{ url_for('work_calendar', view=view, date=anchor.isoformat()) }}">Work calendar</a>
+        {% endif %}
+    </div>
+</section>
+
+<section class="cal-toolbar">
+    <div class="cal-nav">
+        <a class="icon-button" href="{{ links.prev }}" title="Previous" aria-label="Previous">&lsaquo;</a>
+        <a class="button-link secondary small" href="{{ links.today }}">Today</a>
+        <a class="icon-button" href="{{ links.next }}" title="Next" aria-label="Next">&rsaquo;</a>
+        <strong class="cal-label">{{ label }}</strong>
+    </div>
+    <div class="cal-tools">
+        {% if calendar == "work" %}
+            <form method="get" class="cal-filter">
+                <input type="hidden" name="view" value="{{ view }}">
+                <input type="hidden" name="date" value="{{ anchor.isoformat() }}">
+                <select name="tech" onchange="this.form.submit()" aria-label="Technician">
+                    <option value="">Everyone</option>
+                    {% for name in technicians %}<option {% if tech == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                </select>
+            </form>
+        {% endif %}
+        <div class="segmented" role="tablist">
+            <a href="{{ links.week }}" class="{% if view == 'week' %}active{% endif %}">Week</a>
+            <a href="{{ links.month }}" class="{% if view == 'month' %}active{% endif %}">Month</a>
+        </div>
+    </div>
+</section>
+
+{% if calendar == "billing" and overdue %}
+    <section class="panel overdue-panel">
+        <div class="panel-head">
+            <h3><span class="icon icon-clock"></span>Overdue</h3>
+            <span class="muted small">
+                {% if overdue_in %}{{ overdue_in|currency }} owed to you{% endif %}{% if overdue_in and overdue_out %} &middot; {% endif %}{% if overdue_out %}{{ overdue_out|currency }} you owe{% endif %}
+            </span>
+        </div>
+        <ul class="overdue-list">
+            {% for entry in overdue %}
+                <li class="cal-item kind-{{ entry.kind }} flag-late">
+                    <a href="{{ entry.url }}"><strong>{{ entry.title }}</strong></a>
+                    <span class="muted small">due {{ entry.due.strftime('%b') }} {{ entry.due.day }} &middot; {{ entry.days_late }} day{{ '' if entry.days_late == 1 else 's' }} late</span>
+                    <span class="cal-amount">{{ entry.amount|currency }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}
+
+{% if calendar == "billing" %}
+    <p class="cal-legend">
+        <span class="legend kind-invoice">Invoice due to you</span>
+        <span class="legend kind-bill">Bill to pay</span>
+        <span class="legend kind-quote">Quote expires</span>
+        <span class="legend flag-late">Overdue or expired</span>
+    </p>
+{% else %}
+    <p class="cal-legend">
+        <span class="legend kind-appointment">Appointment</span>
+        <span class="legend kind-away">Time off</span>
+        <span class="legend kind-job-due">Due date</span>
+        <span class="legend flag-conflict">Double-booked</span>
+    </p>
+{% endif %}
+
+{% macro day_items(day, limit=none) %}
+    {% set blocks = away.get(day, []) %}
+    {% set entries = days.get(day, []) %}
+    {% for block in blocks %}
+        {% if limit is none or loop.index <= limit %}
+            <a class="cal-item kind-away" href="{{ url_for('time_off') }}">
+                <span class="cal-time">{{ block.span }}</span>
+                <strong>{{ block.block.technician }} away</strong>
+                {% if block.block.reason %}<span class="cal-sub">{{ block.block.reason }}</span>{% endif %}
+            </a>
+        {% endif %}
+    {% endfor %}
+    {% for entry in entries %}
+        {% if limit is none or (loop.index + blocks|length) <= limit %}
+            <a class="cal-item kind-{{ entry.kind }}{% if entry.flag %} flag-{{ entry.flag }}{% endif %}{% if entry.status in ['Cancelled', 'No-show'] %} is-cancelled{% endif %}{% if entry.status == 'Done' %} is-done{% endif %}" href="{{ entry.url }}">
+                {% if entry.at %}<span class="cal-time">{{ entry.at }}</span>{% endif %}
+                <strong>{{ entry.title }}</strong>
+                {% if entry.sub %}<span class="cal-sub">{{ entry.sub }}</span>{% endif %}
+                {% if entry.tech and limit is none %}<span class="cal-sub">{{ entry.tech }}</span>{% endif %}
+                {% if entry.amount is not none %}<span class="cal-amount">{{ entry.amount|currency }}</span>{% endif %}
+                {% if entry.flag == "conflict" %}<span class="cal-flag">Double-booked</span>{% endif %}
+                {% if entry.status in ['Done', 'Cancelled', 'No-show'] and entry.kind == 'appointment' %}<span class="cal-flag quiet">{{ entry.status }}</span>{% endif %}
+            </a>
+        {% endif %}
+    {% endfor %}
+    {% set total = blocks|length + entries|length %}
+    {% if limit is not none and total > limit %}
+        <a class="cal-more" href="{{ url_for(request.endpoint, view='week', date=day.isoformat(), **({'tech': tech} if tech else {})) }}">+{{ total - limit }} more</a>
+    {% endif %}
+{% endmacro %}
+
+{% if view == "week" %}
+    <section class="cal-week">
+        {% for day in rows[0] %}
+            <div class="cal-day{% if day == today %} is-today{% endif %}{% if day < today %} is-past{% endif %}">
+                <header>
+                    <span class="cal-dow">{{ day.strftime('%a') }}</span>
+                    <span class="cal-date">{{ day.day }}</span>
+                    {% if calendar == "work" %}<a class="cal-add" href="{{ url_for('new_appointment', date=day.isoformat()) }}" title="Book on {{ day.strftime('%a %b') }} {{ day.day }}" aria-label="Book on this day">+</a>{% endif %}
+                </header>
+                <div class="cal-items">
+                    {{ day_items(day) }}
+                    {% if not days.get(day) and not away.get(day) %}<p class="cal-empty">Nothing</p>{% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </section>
+{% else %}
+    <section class="cal-month">
+        {% for name in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] %}<div class="cal-month-head">{{ name }}</div>{% endfor %}
+        {% for row in rows %}
+            {% for day in row %}
+                <div class="cal-cell{% if day.month != anchor.month %} is-outside{% endif %}{% if day == today %} is-today{% endif %}">
+                    <a class="cal-cell-date" href="{{ url_for(request.endpoint, view='week', date=day.isoformat(), **({'tech': tech} if tech else {})) }}">{{ day.day }}</a>
+                    {{ day_items(day, 3) }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+    </section>
+{% endif %}
+{% endblock %}

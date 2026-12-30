@@ -105,6 +105,45 @@
     </div>
 
     <aside class="workspace-side">
+        <article class="panel" id="schedule">
+            <div class="panel-head">
+                <h3><span class="icon icon-calendar"></span>Schedule</h3>
+                <a class="text-link small" href="{{ url_for('work_calendar') }}">Calendar</a>
+            </div>
+            {% set coming = upcoming_for(job.appointments) %}
+            {% if coming %}
+                <ul class="appt-list">
+                    {% for a in coming %}
+                        <li><a href="{{ url_for('edit_appointment', appointment_id=a.id, next=request.path) }}">
+                            <strong>{{ a.start_at.strftime('%a %b') }} {{ a.start_at.day }}, {{ time_label(a.start_at) }}</strong>
+                            <span class="muted small">{{ a.title }}{% if a.technician %} &middot; {{ a.technician }}{% endif %}</span>
+                        </a></li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="muted small">Nothing booked yet.</p>
+            {% endif %}
+            <form class="quick-book" method="post" action="{{ url_for('create_appointment') }}">
+                <input type="hidden" name="job_id" value="{{ job.id }}">
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <div class="form-grid two">
+                    <label>Date<input type="date" name="day" value="{{ today.isoformat() }}" required></label>
+                    <label>Start<input type="time" name="start_time" value="09:00" required></label>
+                </div>
+                <div class="form-grid two">
+                    <label>Length
+                        <select name="duration">{% for value, text in schedule_durations %}<option value="{{ value }}" {% if value == "1" %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>
+                    </label>
+                    <label>Technician<input name="technician" value="{{ default_technician }}" list="book-tech-list"></label>
+                </div>
+                <datalist id="book-tech-list">{% for name in technicians %}<option value="{{ name }}">{% endfor %}</datalist>
+                <div class="inline-actions">
+                    <button type="submit" class="small-button"><span class="icon icon-plus"></span>Book visit</button>
+                    <a class="text-link small" href="{{ url_for('new_appointment', job_id=job.id, next=request.path) }}">More options</a>
+                </div>
+            </form>
+        </article>
+
         <article class="panel">
             <h3><span class="icon icon-money"></span>Job money</h3>
             <dl class="money-list">

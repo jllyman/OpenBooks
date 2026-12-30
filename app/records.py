@@ -216,9 +216,9 @@ def register_record_routes(app):
             customer = session.get(Customer, customer_id)
             if customer is None:
                 return redirect(url_for("customers"))
-            linked = len(customer.jobs) + len(customer.quotes) + len(customer.invoices) + len(customer.tickets)
+            linked = len(customer.jobs) + len(customer.quotes) + len(customer.invoices) + len(customer.tickets) + len(customer.appointments)
             if linked:
-                flash(f"{customer.name} has {linked} jobs, quotes, invoices or tickets, so it can't be deleted. Delete or move those first.")
+                flash(f"{customer.name} has {linked} jobs, quotes, invoices, tickets or appointments, so it can't be deleted. Delete or move those first.")
                 return redirect(url_for("customer_detail", customer_id=customer_id))
             name = customer.name
             session.delete(customer)
@@ -241,6 +241,8 @@ def register_record_routes(app):
             for value in list(job.detail_values):
                 session.delete(value)
             job.contractors.clear()
+            for appointment in list(job.appointments):
+                appointment.job_id = None  # keep the visit on the calendar
             name = job.name
             session.delete(job)
         flash(f"Job {name} deleted.")

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+    <div><p class="eyebrow">Work calendar</p><h2>Time off and busy blocks</h2></div>
+    <div class="page-actions"><a class="text-link" href="{{ url_for('work_calendar') }}">Back to calendar</a></div>
+</section>
+
+<section class="split">
+    <article class="panel form-panel">
+        <h3><span class="icon icon-plus"></span>Mark someone away</h3>
+        <form method="post" action="{{ url_for('create_time_off') }}">
+            <label>Who<input name="technician" list="technician-list" required placeholder="Technician"></label>
+            <datalist id="technician-list">{% for name in technicians %}<option value="{{ name }}">{% endfor %}</datalist>
+            <div class="form-grid two">
+                <label>First day<input name="start_day" type="date" value="{{ today.isoformat() }}" required></label>
+                <label>Last day<input name="end_day" type="date"></label>
+            </div>
+            <div class="form-grid two">
+                <label>From (optional)<input name="start_time" type="time"></label>
+                <label>Until (optional)<input name="end_time" type="time"></label>
+            </div>
+            <label>Reason (optional)<input name="reason" placeholder="Vacation, training, parts run..."></label>
+            <p class="helper">Leave the times empty for whole days. Bookings over this time get a warning and are flagged on the calendar.</p>
+            <button type="submit">Save time off</button>
+        </form>
+    </article>
+
+    <article class="panel">
+        <h3><span class="icon icon-calendar"></span>Coming up</h3>
+        {% if blocks %}
+            <ul class="plain-list">
+                {% for block in blocks %}
+                    <li class="list-row">
+                        <div>
+                            <strong>{{ block.technician }}</strong>{% if block.reason %} <span class="muted">&middot; {{ block.reason }}</span>{% endif %}
+                            <div class="muted small">{{ block_label(block.start_at, block.end_at) }}</div>
+                        </div>
+                        <form method="post" action="{{ url_for('delete_time_off', block_id=block.id) }}" onsubmit="return confirm('Remove this time off?');">
+                            <button type="submit" class="small-button ghost-button">Remove</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="muted">Nobody is marked away.</p>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

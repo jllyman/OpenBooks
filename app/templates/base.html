@@ -35,11 +35,15 @@
             <nav class="nav">
                 <a href="{{ url_for('dashboard') }}"><span class="icon icon-dashboard"></span>Dashboard</a>
                 <a href="{{ url_for('customers') }}"><span class="icon icon-customers"></span>Customers</a>
+            <a href="{{ url_for('work_calendar') }}"><span class="icon icon-calendar"></span>Schedule</a>
                 <details class="nav-menu">
                     <summary><span class="icon icon-work"></span>Work</summary>
                     <div class="nav-submenu">
                         <a href="{{ url_for('jobs') }}"><span class="icon icon-jobs"></span>Jobs</a>
                         <a href="{{ url_for('tickets') }}"><span class="icon icon-ticket"></span>Tickets</a>
+                    <a href="{{ url_for('work_calendar') }}"><span class="icon icon-calendar"></span>Work calendar</a>
+                    <a href="{{ url_for('time_off') }}"><span class="icon icon-clock"></span>Time off</a>
+                    <a href="{{ url_for('reminders') }}"><span class="icon icon-phone"></span>Reminders</a>
                         <a href="{{ url_for('settings', section='departments') }}"><span class="icon icon-departments"></span>Departments</a>
                     </div>
                 </details>
@@ -56,6 +60,7 @@
                     <div class="nav-submenu">
                         <a href="{{ url_for('finance') }}"><span class="icon icon-money"></span>Income & Expenses</a>
                         <a href="{{ url_for('bills') }}"><span class="icon icon-receipt"></span>Bills</a>
+                    <a href="{{ url_for('billing_calendar_page') }}"><span class="icon icon-calendar"></span>Billing calendar</a>
                         <a href="{{ url_for('accounting') }}"><span class="icon icon-finance"></span>Accounting</a>
                         <a href="{{ url_for('reports') }}"><span class="icon icon-reports"></span>Reports</a>
                         <a href="{{ url_for('tax_report') }}"><span class="icon icon-reports"></span>Tax report</a>

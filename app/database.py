@@ -3,11 +3,11 @@ from __future__ import annotations
 import shutil
 import sqlite3
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import Column, Date, ForeignKey, Numeric, String, Table, Text, create_engine, func, inspect, select, text
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Numeric, String, Table, Text, create_engine, func, inspect, select, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 
@@ -41,6 +41,7 @@ class Customer(Base):
     tickets: Mapped[list["Ticket"]] = relationship(back_populates="customer")
     quotes: Mapped[list["Quote"]] = relationship(back_populates="customer")
     invoices: Mapped[list["Invoice"]] = relationship(back_populates="customer")
+    appointments: Mapped[list["Appointment"]] = relationship(back_populates="customer", order_by="Appointment.start_at")
 
 
 class Department(Base):
@@ -222,6 +223,7 @@ class Job(Base):
     work_entries: Mapped[list["WorkEntry"]] = relationship(
         back_populates="job", order_by="(WorkEntry.entry_date, WorkEntry.id)"
     )
+    appointments: Mapped[list["Appointment"]] = relationship(back_populates="job", order_by="Appointment.start_at")
 
 
 class Ticket(Base):
@@ -267,6 +269,7 @@ class Ticket(Base):
     work_entries: Mapped[list["WorkEntry"]] = relationship(
         back_populates="ticket", order_by="(WorkEntry.entry_date, WorkEntry.id)"
     )
+    appointments: Mapped[list["Appointment"]] = relationship(back_populates="ticket", order_by="Appointment.start_at")
 
 
 class TicketDetailField(Base):
@@ -441,6 +444,44 @@ class WorkEntry(Base):
         if self.kind == "Note" or not self.billable:
             return Decimal("0.00")
         return money(Decimal(self.quantity or 0) * Decimal(self.unit_price or 0))
+
+
+APPOINTMENT_STATUSES = ["Scheduled", "Done", "Cancelled", "No-show"]
+
+
+class Appointment(Base):
+    """A booked visit: when a technician works on a job or ticket for a customer."""
+
+    __tablename__ = "appointments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"))
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id"))
+    technician: Mapped[str | None] = mapped_column(String(120))
+    start_at: Mapped[datetime] = mapped_column(DateTime)
+    end_at: Mapped[datetime] = mapped_column(DateTime)
+    location: Mapped[str | None] = mapped_column(String(240))
+    notes: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="Scheduled")
+    reminded: Mapped[bool] = mapped_column(default=False)
+
+    customer: Mapped[Customer | None] = relationship(back_populates="appointments")
+    job: Mapped[Job | None] = relationship(back_populates="appointments")
+    ticket: Mapped[Ticket | None] = relationship(back_populates="appointments")
+
+
+class TimeOff(Base):
+    """A technician is away or busy: no appointments should land here."""
+
+    __tablename__ = "time_off"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    technician: Mapped[str] = mapped_column(String(120))
+    start_at: Mapped[datetime] = mapped_column(DateTime)
+    end_at: Mapped[datetime] = mapped_column(DateTime)
+    reason: Mapped[str | None] = mapped_column(String(160))
 
 
 class WorkImage(Base):

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+    <div>
+        <p class="eyebrow">Customer reminders</p>
+        <h2>{% if day == today %}Today{% elif (day - today).days == 1 %}Tomorrow{% else %}{{ day.strftime('%A') }}{% endif %}, {{ day.strftime('%B') }} {{ day.day }}</h2>
+    </div>
+    <div class="page-actions">
+        <a class="button-link secondary small" href="{{ url_for('reminders', date=prev_day) }}">&lsaquo; Previous day</a>
+        <a class="button-link secondary small" href="{{ url_for('reminders', date=next_day) }}">Next day &rsaquo;</a>
+        <a class="text-link" href="{{ url_for('work_calendar', date=day.isoformat()) }}">Back to calendar</a>
+    </div>
+</section>
+
+<p class="helper">OpenBooks doesn't send messages itself. Copy the message, or use Text or Email to open it in your phone or mail app, then tick it off.</p>
+
+{% if rows %}
+    <section class="reminder-list">
+        {% for row in rows %}
+            {% set a = row.appointment %}
+            <article class="panel reminder{% if a.reminded %} is-done{% endif %}">
+                <div class="reminder-head">
+                    <div>
+                        <strong>{{ time_label(a.start_at) }} &middot; {{ a.title }}</strong>
+                        <div class="muted small">
+                            {{ a.customer.name if a.customer else "No customer" }}{% if a.technician %} &middot; {{ a.technician }}{% endif %}{% if a.location %} &middot; {{ a.location }}{% endif %}
+                        </div>
+                    </div>
+                    <form method="post" action="{{ url_for('set_appointment_status', appointment_id=a.id) }}">
+                        <input type="hidden" name="next" value="{{ url_for('reminders', date=day.isoformat()) }}">
+                        <input type="hidden" name="reminded" value="{{ 'no' if a.reminded else 'yes' }}">
+                        <button type="submit" class="small-button {{ 'secondary' if a.reminded else '' }}">{% if a.reminded %}<span class="icon icon-check"></span>Reminded{% else %}Mark reminded{% endif %}</button>
+                    </form>
+                </div>
+                <textarea class="reminder-text" rows="3" id="msg-{{ a.id }}">{{ row.message }}</textarea>
+                <div class="inline-actions">
+                    <button type="button" class="small-button secondary" data-copy="#msg-{{ a.id }}">Copy message</button>
+                    {% if a.customer and a.customer.phone %}
+                        <a class="button-link secondary small" href="sms:{{ a.customer.phone }}?body={{ row.message|urlencode }}"><span class="icon icon-phone"></span>Text</a>
+                        <a class="button-link secondary small" href="tel:{{ a.customer.phone }}"><span class="icon icon-phone"></span>Call {{ a.customer.phone }}</a>
+                    {% endif %}
+                    {% if a.customer and a.customer.email %}
+                        <a class="button-link secondary small" href="mailto:{{ a.customer.email }}?subject={{ ('Appointment reminder')|urlencode }}&body={{ row.message|urlencode }}"><span class="icon icon-mail"></span>Email</a>
+                    {% endif %}
+                    {% if not a.customer or (not a.customer.phone and not a.customer.email) %}<span class="muted small">No phone or email on file for this customer.</span>{% endif %}
+                </div>
+            </article>
+        {% endfor %}
+    </section>
+{% else %}
+    <article class="panel"><p class="muted">No appointments booked for this day.</p></article>
+{% endif %}
+<script>
+    document.querySelectorAll("[data-copy]").forEach((button) => button.addEventListener("click", async () => {
+        const box = document.querySelector(button.dataset.copy);
+        box.select();
+        try { await navigator.clipboard.writeText(box.value); } catch (e) { document.execCommand("copy"); }
+        const label = button.textContent;
+        button.textContent = "Copied";
+        setTimeout(() => { button.textContent = label; }, 1500);
+    }));
+</script>
+{% endblock %}

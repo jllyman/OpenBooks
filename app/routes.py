@@ -717,10 +717,12 @@ def assign_job_contractors(session, job: Job) -> None:
 def register_routes(app):
     from .records import register_record_routes
     from .updater import register_update_routes
+    from .schedule import register_schedule_routes
     from .workflow import register_workflow_routes
 
     register_record_routes(app)
     register_workflow_routes(app)
+    register_schedule_routes(app)
     register_update_routes(app)
     app.jinja_env.globals.update(
         invoice_status=invoice_status,
@@ -854,8 +856,11 @@ def register_routes(app):
             recent_bills = session.query(Bill).order_by(Bill.due_date.asc()).limit(5).all()
             jobs = session.query(Job).order_by(Job.due_date.asc()).limit(5).all()
             tickets = session.query(Ticket).order_by(Ticket.due_date.asc(), Ticket.opened_date.desc()).limit(5).all()
+            from .schedule import todays_schedule
+            schedule = todays_schedule(session)
             return render_template(
                 "dashboard.html",
+                schedule=schedule,
                 snapshot=snapshot,
                 recent_invoices=recent_invoices,
                 recent_bills=recent_bills,
