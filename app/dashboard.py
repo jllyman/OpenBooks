@@ -6,6 +6,8 @@ Each tab only gathers what it shows. The tab is picked with ?tab=work|money|repo
 from __future__ import annotations
 
 from datetime import date, timedelta
+
+from flask import url_for
 from decimal import Decimal
 
 from .database import (
@@ -39,6 +41,40 @@ def pick_tab(value: str | None) -> str:
 def by_due(items, attr="due_date"):
     """Soonest due first; no due date last."""
     return sorted(items, key=lambda x: (getattr(x, attr) is None, getattr(x, attr) or date.max))
+
+
+# ---------------------------------------------------------------- week calendar
+
+def week_calendar(session, kind: str, anchor: date | None, tab: str) -> dict:
+    """One week of the work or billing calendar, for the top of a tab."""
+    from .schedule import billing_calendar, calendar_days, period_label, step_anchor, work_calendar_items
+
+    anchor = anchor or date.today()
+    rows, start, end = calendar_days("week", anchor)
+    if kind == "work":
+        days, away = work_calendar_items(session, start, end, None)
+        full = url_for("work_calendar", view="week", date=anchor.isoformat())
+        month = url_for("work_calendar", view="month", date=anchor.isoformat())
+    else:
+        days, _overdue = billing_calendar(session, start, end)
+        away = {}
+        full = url_for("billing_calendar_page", view="week", date=anchor.isoformat())
+        month = url_for("billing_calendar_page", view="month", date=anchor.isoformat())
+    extra = {} if tab == "work" else {"tab": tab}
+    this_week = start <= date.today() <= end
+    return {
+        "calendar": kind, "rows": rows, "days": days, "away": away, "tech": None,
+        "week_label": "This week" if this_week else period_label("week", start, end, anchor),
+        "week_is_current": this_week,
+        "week_links": {
+            "prev": url_for("dashboard", week=step_anchor("week", anchor, -1).isoformat(), **extra),
+            "next": url_for("dashboard", week=step_anchor("week", anchor, 1).isoformat(), **extra),
+            "today": url_for("dashboard", **extra),
+            "full": full,
+            "month": month,
+        },
+        "week_count": sum(len(v) for v in days.values()) + sum(len(v) for v in away.values()),
+    }
 
 
 # ---------------------------------------------------------------- The Work
@@ -127,12 +163,14 @@ def tab_badges(session) -> dict:
     return {"money": late} if late else {}
 
 
-def dashboard_context(session, tab: str) -> dict:
+def dashboard_context(session, tab: str, week: date | None = None) -> dict:
     context = {"tab": tab, "tabs": TABS, "badges": tab_badges(session)}
     if tab == "work":
         context.update(work_context(session))
+        context.update(week_calendar(session, "work", week, tab))
     elif tab == "money":
         context.update(money_context(session))
+        context.update(week_calendar(session, "billing", week, tab))
     else:
         context.update(reports_context(session))
     return context

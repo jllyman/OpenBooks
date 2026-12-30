@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_pill with context %}
+{% from "_calendar_parts.html" import day_items, week_board, legend with context %}
 {% block content %}
 <section class="page-head">
     <div>
@@ -63,69 +64,10 @@
     </section>
 {% endif %}
 
-{% if calendar == "billing" %}
-    <p class="cal-legend">
-        <span class="legend kind-invoice">Invoice due to you</span>
-        <span class="legend kind-bill">Bill to pay</span>
-        <span class="legend kind-quote">Quote expires</span>
-        <span class="legend flag-late">Overdue or expired</span>
-    </p>
-{% else %}
-    <p class="cal-legend">
-        <span class="legend kind-appointment">Appointment</span>
-        <span class="legend kind-away">Time off</span>
-        <span class="legend kind-job-due">Due date</span>
-        <span class="legend flag-conflict">Double-booked</span>
-    </p>
-{% endif %}
-
-{% macro day_items(day, limit=none) %}
-    {% set blocks = away.get(day, []) %}
-    {% set entries = days.get(day, []) %}
-    {% for block in blocks %}
-        {% if limit is none or loop.index <= limit %}
-            <a class="cal-item kind-away" href="{{ url_for('time_off') }}">
-                <span class="cal-time">{{ block.span }}</span>
-                <strong>{{ block.block.technician }} away</strong>
-                {% if block.block.reason %}<span class="cal-sub">{{ block.block.reason }}</span>{% endif %}
-            </a>
-        {% endif %}
-    {% endfor %}
-    {% for entry in entries %}
-        {% if limit is none or (loop.index + blocks|length) <= limit %}
-            <a class="cal-item kind-{{ entry.kind }}{% if entry.flag %} flag-{{ entry.flag }}{% endif %}{% if entry.status in ['Cancelled', 'No-show'] %} is-cancelled{% endif %}{% if entry.status == 'Done' %} is-done{% endif %}" href="{{ entry.url }}">
-                {% if entry.at %}<span class="cal-time">{{ entry.at }}</span>{% endif %}
-                <strong>{{ entry.title }}</strong>
-                {% if entry.sub %}<span class="cal-sub">{{ entry.sub }}</span>{% endif %}
-                {% if entry.tech and limit is none %}<span class="cal-sub">{{ entry.tech }}</span>{% endif %}
-                {% if entry.amount is not none %}<span class="cal-amount">{{ entry.amount|currency }}</span>{% endif %}
-                {% if entry.flag == "conflict" %}<span class="cal-flag">Double-booked</span>{% endif %}
-                {% if entry.status in ['Done', 'Cancelled', 'No-show'] and entry.kind == 'appointment' %}<span class="cal-flag quiet">{{ entry.status }}</span>{% endif %}
-            </a>
-        {% endif %}
-    {% endfor %}
-    {% set total = blocks|length + entries|length %}
-    {% if limit is not none and total > limit %}
-        <a class="cal-more" href="{{ url_for(request.endpoint, view='week', date=day.isoformat(), **({'tech': tech} if tech else {})) }}">+{{ total - limit }} more</a>
-    {% endif %}
-{% endmacro %}
+{{ legend() }}
 
 {% if view == "week" %}
-    <section class="cal-week">
-        {% for day in rows[0] %}
-            <div class="cal-day{% if day == today %} is-today{% endif %}{% if day < today %} is-past{% endif %}">
-                <header>
-                    <span class="cal-dow">{{ day.strftime('%a') }}</span>
-                    <span class="cal-date">{{ day.day }}</span>
-                    {% if calendar == "work" %}<a class="cal-add" href="{{ url_for('new_appointment', date=day.isoformat()) }}" title="Book on {{ day.strftime('%a %b') }} {{ day.day }}" aria-label="Book on this day">+</a>{% endif %}
-                </header>
-                <div class="cal-items">
-                    {{ day_items(day) }}
-                    {% if not days.get(day) and not away.get(day) %}<p class="cal-empty">Nothing</p>{% endif %}
-                </div>
-            </div>
-        {% endfor %}
-    </section>
+    {{ week_board() }}
 {% else %}
     <section class="cal-month">
         {% for name in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] %}<div class="cal-month-head">{{ name }}</div>{% endfor %}

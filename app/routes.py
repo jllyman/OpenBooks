@@ -867,7 +867,11 @@ def register_routes(app):
         from .dashboard import dashboard_context, pick_tab
 
         with get_session() as session:
-            return render_template("dashboard.html", **dashboard_context(session, pick_tab(request.args.get("tab"))))
+            try:
+                week = parse_date(request.args.get("week", ""))
+            except ValueError:
+                week = None
+            return render_template("dashboard.html", **dashboard_context(session, pick_tab(request.args.get("tab")), week))
 
     @app.get("/settings")
     @app.get("/settings/<section>")
