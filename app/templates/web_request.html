@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block content %}
+{% set p = payload %}
+<section class="page-head">
+    <div><p class="eyebrow">Website request {{ item.ref }}</p><h2>{{ item.name }}</h2>
+        <p class="muted">{{ item.summary or '' }}</p></div>
+    <div class="page-actions">
+        <span class="status-pill status-{{ item.status|lower }}">{{ item.status }}</span>
+        <a class="text-link" href="{{ url_for('web_requests', show=item.status) }}">All requests</a>
+    </div>
+</section>
+
+<div class="workspace">
+    <div class="workspace-main">
+        <article class="panel">
+            <h3><span class="icon icon-customers"></span>Contact</h3>
+            <table class="key-value" data-no-enhance>
+                <tr><th>Name</th><td>{{ item.name }}</td></tr>
+                <tr><th>Phone</th><td>{{ p.phone or '-' }}</td></tr>
+                <tr><th>Email</th><td>{{ p.email or '-' }}</td></tr>
+                <tr><th>Address</th><td>{{ [p.address, p.city, p.state, p.postal_code]|select|join(', ') or '-' }}</td></tr>
+                {% if p.contact_time %}<tr><th>Best time</th><td>{{ p.contact_time }}</td></tr>{% endif %}
+                <tr><th>Received</th><td>{{ item.received_at.strftime('%A, %b %d %Y at %I:%M %p') if item.received_at else '-' }}</td></tr>
+            </table>
+        </article>
+
+        <article class="panel">
+            <h3><span class="icon icon-tool"></span>What they need</h3>
+            {% if p.type %}<p><span class="badge">{{ p.type }}</span></p>{% endif %}
+            {% if p.services %}
+                <table class="key-value" data-no-enhance>
+                    {% for s in p.services %}<tr><th>{{ s.name }}</th><td>from {{ amount(s.price)|currency }}</td></tr>{% endfor %}
+                    <tr><th>Website estimate</th><td><strong>from {{ amount(p.estimate)|currency }}</strong></td></tr>
+                </table>
+            {% endif %}
+            {% if p.description %}<p class="pre-line">{{ p.description }}</p>{% endif %}
+            {% set vehicle = [p.vehicle_year, p.vehicle_make, p.vehicle_model]|select|join(' ') %}
+            {% if vehicle or p.vehicle_vin or p.vehicle_mileage %}
+                <h4>Vehicle</h4>
+                <p>{{ vehicle }}{% if p.vehicle_mileage %} &middot; {{ p.vehicle_mileage }} mi{% endif %}{% if p.vehicle_vin %}<br><span class="muted small">VIN {{ p.vehicle_vin }}</span>{% endif %}</p>
+            {% endif %}
+            {% if p.device_type or p.device_system %}
+                <h4>Device</h4>
+                <p>{{ [p.device_type, p.device_system]|select|join(' - ') }}</p>
+            {% endif %}
+            {% if p.photo_files %}
+                <h4>Photos</h4>
+                <div class="request-photos">
+                    {% for photo in p.photo_files %}
+                        <a href="{{ url_for('static', filename=photo.file) }}" target="_blank"><img src="{{ url_for('static', filename=photo.file) }}" alt="{{ photo.name or 'Photo from the customer' }}"></a>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </article>
+    </div>
+
+    <aside class="workspace-side">
+        {% if item.status == 'Imported' %}
+            <article class="panel">
+                <h3>Imported</h3>
+                <p class="muted small">{{ item.handled_at.strftime('%b %d %Y') if item.handled_at else '' }}</p>
+                <ul class="link-list">
+                    {% if item.customer %}<li>Customer <a class="table-link" href="{{ url_for('customer_detail', customer_id=item.customer.id) }}">{{ item.customer.name }}</a></li>{% endif %}
+                    {% if item.job %}<li>Job <a class="table-link" href="{{ url_for('edit_job', job_id=item.job.id) }}">{{ item.job.name }}</a></li>{% endif %}
+                    {% if item.ticket %}<li>Ticket <a class="table-link" href="{{ url_for('edit_ticket', ticket_id=item.ticket.id) }}">{{ item.ticket.ticket_number }}</a></li>{% endif %}
+                    {% if item.quote %}<li>Quote <a class="table-link" href="{{ url_for('edit_quote', quote_id=item.quote.id) }}">{{ item.quote.quote_number }}</a></li>{% endif %}
+                </ul>
+            </article>
+        {% else %}
+            <article class="panel sticky-panel">
+                <h3>Import</h3>
+                <form method="post" action="{{ url_for('import_web_request', request_id=item.id) }}">
+                    <p class="helper">Makes a job with a ticket{% if p.vehicle_make or p.vehicle_model %} carrying the vehicle details{% elif p.device_type %} carrying the device details{% endif %}.</p>
+                    <fieldset class="choice-list">
+                        <legend>Customer</legend>
+                        {% for c in matches %}
+                            <label class="check-row"><input type="radio" name="customer" value="{{ c.id }}" {% if loop.first %}checked{% endif %}> {{ c.name }} <span class="muted small">{{ c.phone or c.email or '' }} (already a customer)</span></label>
+                        {% endfor %}
+                        <label class="check-row"><input type="radio" name="customer" value="new" {% if not matches %}checked{% endif %}> New customer: {{ item.name }}</label>
+                        <label class="check-row"><input type="radio" name="customer" value="pick" data-pick-customer> Someone else:</label>
+                        <select name="customer_pick" data-customer-select>
+                            <option value="">Choose a customer</option>
+                            {% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+                        </select>
+                    </fieldset>
+                    {% if matches %}<p class="muted small">An existing customer only gets details they're missing; nothing you have is overwritten.</p>{% endif %}
+                    <label class="check-row"><input type="checkbox" name="make_quote" value="yes" checked> Make a draft quote{% if p.services %} from the {{ p.services|length }} item{{ 's' if p.services|length != 1 }} they picked{% endif %}{% if p.photo_files %}, with their photos{% endif %}</label>
+                    <button type="submit" class="big-button">Import</button>
+                </form>
+                {% if item.status == 'New' %}
+                    <form method="post" action="{{ url_for('decline_web_request', request_id=item.id) }}" data-confirm="Decline this request? It moves to Declined; nothing is made.">
+                        <button type="submit" class="secondary">Decline</button>
+                    </form>
+                {% else %}
+                    <form method="post" action="{{ url_for('reopen_web_request', request_id=item.id) }}"><button type="submit" class="secondary">Move back to New</button></form>
+                {% endif %}
+                {% if p.email %}<p class="muted small">Reply by email: <a class="text-link" href="mailto:{{ p.email }}?subject=Your%20quote%20request%20{{ item.ref }}" data-external>{{ p.email }}</a></p>{% endif %}
+            </article>
+        {% endif %}
+    </aside>
+</div>
+<script>
+document.querySelectorAll('[data-customer-select]').forEach(function (select) {
+    var pick = select.form.querySelector('[data-pick-customer]');
+    select.addEventListener('change', function () { if (select.value) pick.checked = true; });
+    select.form.addEventListener('submit', function () { if (pick.checked) pick.value = select.value || 'new'; });
+});
+</script>
+{% endblock %}

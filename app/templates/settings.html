@@ -38,6 +38,10 @@
             <strong><span class="icon icon-mail"></span>Email</strong>
             <span>Send quotes, invoices and reminders from your address.</span>
         </a>
+        <a href="{{ url_for('website_settings') }}">
+            <strong><span class="icon icon-customers"></span>Website requests</strong>
+            <span>A quote request form on your website, imported here.</span>
+        </a>
         <a href="{{ url_for('users_settings') }}">
             <strong><span class="icon icon-employee"></span>Users and sign-in</strong>
             <span>Who can sign in, their email, and recovery codes.</span>
@@ -370,6 +374,11 @@
                     <span class="eyebrow">Service</span>
                     <strong><span class="icon icon-ticket"></span>Ticket types</strong>
                     <p>Set ticket prefixes and custom fields for automotive and IT work.</p>
+                </a>
+                <a class="settings-card" href="{{ url_for('website_settings') }}">
+                    <span class="eyebrow">Communication</span>
+                    <strong><span class="icon icon-customers"></span>Website requests</strong>
+                    <p>Put a "Request a quote" form on your website. Requests are encrypted there and imported here as a customer, job, ticket and draft quote.</p>
                 </a>
                 <a class="settings-card" href="{{ url_for('email_settings') }}">
                     <span class="eyebrow">Communication</span>

@@ -51,6 +51,7 @@
     <a class="button-link" href="{{ url_for('start_job') }}"><span class="icon icon-plus"></span>Start a job</a>
     <a class="button-link secondary" href="{{ url_for('new_appointment') }}"><span class="icon icon-calendar"></span>Book a visit</a>
     <a class="button-link secondary" href="{{ url_for('reminders') }}"><span class="icon icon-phone"></span>Reminders{% if schedule.to_remind %} <span class="dash-tab-badge warn">{{ schedule.to_remind }}</span>{% endif %}</a>
+    <a class="button-link{% if not web_request_count %} secondary{% endif %}" href="{{ url_for('web_requests') }}"><span class="icon icon-mail"></span>{% if web_request_count %}{{ web_request_count }} new website request{{ 's' if web_request_count != 1 }}{% else %}Website requests{% endif %}</a>
 </section>
 
 {% call week_panel("Work calendar", "icon-calendar") %}

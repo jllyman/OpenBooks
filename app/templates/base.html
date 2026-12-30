@@ -41,6 +41,7 @@
                     <div class="nav-submenu">
                         <a href="{{ url_for('jobs') }}"><span class="icon icon-jobs"></span>Jobs</a>
                         <a href="{{ url_for('tickets') }}"><span class="icon icon-ticket"></span>Tickets</a>
+                    <a href="{{ url_for('web_requests') }}"><span class="icon icon-mail"></span>Website requests{% if web_request_count %} <span class="dash-tab-badge warn">{{ web_request_count }}</span>{% endif %}</a>
                     <a href="{{ url_for('work_calendar') }}"><span class="icon icon-calendar"></span>Work calendar</a>
                     <a href="{{ url_for('time_off') }}"><span class="icon icon-clock"></span>Time off</a>
                     <a href="{{ url_for('reminders') }}"><span class="icon icon-phone"></span>Reminders</a>

@@ -105,6 +105,18 @@ class CompanySettings(Base):
     email_from: Mapped[str | None] = mapped_column(String(160))
     email_copy_self: Mapped[bool | None] = mapped_column(default=False)
     email_signature: Mapped[str | None] = mapped_column(Text)
+    # Website quote requests (see web_intake.py). Token and private key are DPAPI-protected.
+    intake_url: Mapped[str | None] = mapped_column(String(300))
+    intake_token: Mapped[str | None] = mapped_column(Text)
+    intake_secret_key: Mapped[str | None] = mapped_column(Text)
+    intake_public_key: Mapped[str | None] = mapped_column(String(80))
+    intake_form_secret: Mapped[str | None] = mapped_column(String(80))
+    intake_prices: Mapped[str | None] = mapped_column(Text)
+    intake_price_note: Mapped[str | None] = mapped_column(String(300))
+    intake_auto: Mapped[bool | None] = mapped_column(default=True)
+    intake_checked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    intake_error: Mapped[str | None] = mapped_column(String(300))
+    intake_published_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class AppUser(Base):
@@ -546,6 +558,33 @@ class TimeOff(Base):
     reason: Mapped[str | None] = mapped_column(String(160))
 
 
+class WebRequest(Base):
+    """A quote request from the website form, opened and kept here."""
+
+    __tablename__ = "web_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ref: Mapped[str] = mapped_column(String(20), unique=True)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime)
+    status: Mapped[str] = mapped_column(String(20), default="New")  # New, Imported, Declined
+    name: Mapped[str] = mapped_column(String(160))
+    phone: Mapped[str | None] = mapped_column(String(40))
+    email: Mapped[str | None] = mapped_column(String(160))
+    summary: Mapped[str | None] = mapped_column(String(240))
+    data: Mapped[str] = mapped_column(Text)  # the request as JSON; photos are files, listed in it
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id"))
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id"))
+    quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"))
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    customer: Mapped[Customer | None] = relationship()
+    job: Mapped[Job | None] = relationship()
+    ticket: Mapped[Ticket | None] = relationship()
+    quote: Mapped[Quote | None] = relationship()
+
+
 class WorkImage(Base):
     __tablename__ = "work_images"
 
@@ -812,6 +851,17 @@ def ensure_schema_compatibility() -> None:
                 "email_from": "VARCHAR(160)",
                 "email_copy_self": "BOOLEAN DEFAULT 0",
                 "email_signature": "TEXT",
+                "intake_url": "VARCHAR(300)",
+                "intake_token": "TEXT",
+                "intake_secret_key": "TEXT",
+                "intake_public_key": "VARCHAR(80)",
+                "intake_form_secret": "VARCHAR(80)",
+                "intake_prices": "TEXT",
+                "intake_price_note": "VARCHAR(300)",
+                "intake_auto": "BOOLEAN DEFAULT 1",
+                "intake_checked_at": "DATETIME",
+                "intake_error": "VARCHAR(300)",
+                "intake_published_at": "DATETIME",
             },
             "app_users": {
                 "email": "VARCHAR(160)",

@@ -85,4 +85,8 @@ def create_app() -> Flask:
     from .updater import start_background_check
 
     start_background_check()  # installed app only; never blocks startup
+
+    from .web_intake import start_background_fetch
+
+    start_background_fetch(app)  # installed app only: collects website quote requests
     return app

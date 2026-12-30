@@ -7,7 +7,8 @@ ROOT = Path(SPECPATH).parent
 ICON = str(ROOT / "installer" / "openbooks.ico")
 
 # Templates and static files, but never the uploads folder (that is user data).
-datas = [(str(ROOT / "app" / "templates"), "app/templates")]
+datas = [(str(ROOT / "app" / "templates"), "app/templates"),
+         (str(ROOT / "app" / "web_addon"), "app/web_addon")]  # the website add-on OpenBooks hands out
 static = ROOT / "app" / "static"
 for item in static.iterdir():
     if item.name == "uploads":

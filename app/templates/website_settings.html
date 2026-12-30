@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+    <div><p class="eyebrow">Settings</p><h2>Website requests</h2>
+        <p class="muted">A "Request a quote" form on your website. Requests are encrypted the moment they arrive; only this OpenBooks can open them, and it collects them from the site. Nothing on the internet connects to this computer.</p></div>
+    <div class="page-actions">
+        <a class="button-link secondary" href="{{ url_for('web_requests') }}"><span class="icon icon-mail"></span>Website requests</a>
+        <a class="text-link" href="{{ url_for('settings') }}">All settings</a>
+    </div>
+</section>
+
+<section class="intake-steps">
+    <article class="panel form-panel">
+        <h3><span class="step-number">1</span>Make the keys</h3>
+        {% if ready %}
+            <p><span class="badge badge-ok">Keys made</span></p>
+            <p class="helper">The private key stays on this PC, locked to your Windows account. The website only gets the public half, which can seal requests but never open them.</p>
+            <details>
+                <summary class="muted small">Make new keys</summary>
+                <form method="post" action="{{ url_for('website_keys') }}">
+                    <p class="helper">Only if you think the add-on or this PC was compromised, or you moved OpenBooks to a new PC. The add-on now on your website stops working until you upload the new one. OpenBooks first collects any requests the old keys can still open.</p>
+                    <label class="check-row"><input type="checkbox" name="confirm" value="replace"> Yes, replace the keys</label>
+                    <button type="submit" class="secondary">Make new keys</button>
+                </form>
+            </details>
+        {% else %}
+            <p class="helper">One click. This makes the lock for your website form and the secret OpenBooks uses to collect requests.</p>
+            <form method="post" action="{{ url_for('website_keys') }}"><button type="submit">Make the keys</button></form>
+        {% endif %}
+    </article>
+
+    <article class="panel form-panel {% if not ready %}is-disabled{% endif %}">
+        <h3><span class="step-number">2</span>Put the add-on on your website</h3>
+        {% if ready %}
+            <a class="button-link" href="{{ url_for('website_addon') }}"><span class="icon icon-upload"></span>Download the website add-on</a>
+            <ol class="helper intake-howto">
+                <li>Sign in to Bluehost and open <strong>cPanel &gt; File Manager</strong>.</li>
+                <li>Open <strong>public_html</strong>, click <strong>Upload</strong> and choose <em>openbooks-quote-request.zip</em>.</li>
+                <li>Back in File Manager, right-click the zip, choose <strong>Extract</strong>, then delete the zip.</li>
+                <li>Your form is now at <strong>https://your-domain/quote-request/</strong>. Add a "Request a quote" link to it on your site.</li>
+            </ol>
+            <p class="helper">The zip is made for this OpenBooks. Don't share it: anyone with it could set up a look-alike form for your keys.</p>
+        {% else %}
+            <p class="muted">Make the keys first.</p>
+        {% endif %}
+    </article>
+
+    <article class="panel form-panel {% if not ready %}is-disabled{% endif %}">
+        <h3><span class="step-number">3</span>Connect</h3>
+        <form method="post" action="{{ url_for('save_website_settings') }}">
+            <label>Add-on address
+                <input name="intake_url" value="{{ company.intake_url or '' }}" placeholder="https://your-domain.com/quote-request/" {% if not ready %}disabled{% endif %}>
+            </label>
+            <label class="check-row"><input type="checkbox" name="intake_auto" value="yes" {% if company.intake_auto is none or company.intake_auto %}checked{% endif %} {% if not ready %}disabled{% endif %}> Check for new requests every 10 minutes while OpenBooks is open</label>
+            <div class="form-actions">
+                <button type="submit" name="action" value="test" {% if not ready %}disabled{% endif %}>Save and test</button>
+                <button type="submit" name="action" value="save" class="secondary" {% if not ready %}disabled{% endif %}>Save</button>
+            </div>
+        </form>
+        {% if company.intake_checked_at %}<p class="muted small">Last checked {{ company.intake_checked_at.strftime('%b %d, %I:%M %p') }}.</p>{% endif %}
+        {% if company.intake_error %}<p class="callout">{{ company.intake_error }}</p>{% endif %}
+    </article>
+</section>
+
+<article class="panel form-panel" id="prices">
+    <h3><span class="icon icon-money"></span>Website price list</h3>
+    <p class="helper">What customers can pick on the form, with a "from" price. The form adds them up as an estimate, clearly marked as not a final price. When you import a request, the draft quote starts with these lines. Leave the list empty to use the form without prices.</p>
+    <form method="post" action="{{ url_for('save_website_prices') }}">
+        <div class="table-wrap">
+            <table class="price-table" data-no-enhance>
+                <thead><tr><th>Service</th><th>From price</th><th>Shown for</th><th>Short note (optional)</th></tr></thead>
+                <tbody>
+                    {% for row in prices %}
+                        <tr>
+                            <td><input type="hidden" name="price_id" value="{{ row.id }}"><input name="price_name" value="{{ row.name }}"></td>
+                            <td><span class="money-field"><span>$</span><input name="price_amount" type="number" step="0.01" min="0" value="{{ row.price }}"></span></td>
+                            <td><select name="price_type"><option value="">Any kind of work</option>{% for t in types %}<option value="{{ t }}" {% if row.type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></td>
+                            <td><input name="price_note" value="{{ row.note or '' }}"></td>
+                        </tr>
+                    {% endfor %}
+                    {% for _ in range(blank_rows) %}
+                        <tr>
+                            <td><input type="hidden" name="price_id" value=""><input name="price_name" placeholder="e.g. Brake pads and rotors"></td>
+                            <td><span class="money-field"><span>$</span><input name="price_amount" type="number" step="0.01" min="0"></span></td>
+                            <td><select name="price_type"><option value="">Any kind of work</option>{% for t in types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></td>
+                            <td><input name="price_note"></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="muted small">To remove a line, clear its name. Save adds more blank lines.</p>
+        <label>Note under the estimate (optional)<input name="price_note_all" value="{{ company.intake_price_note or '' }}" placeholder="Estimates are a starting point, not a final price. We confirm the price before any work."></label>
+        <div class="form-actions">
+            <button type="submit" name="action" value="publish" {% if not (ready and company.intake_url) %}disabled title="Connect your website first"{% endif %}>Save and publish to website</button>
+            <button type="submit" name="action" value="save" class="secondary">Save</button>
+        </div>
+        {% if company.intake_published_at %}<p class="muted small">Last published {{ company.intake_published_at.strftime('%b %d, %I:%M %p') }}.</p>{% endif %}
+    </form>
+</article>
+{% endblock %}
